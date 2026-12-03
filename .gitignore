@@ -31,13 +31,15 @@ local.properties
 *.iml
 *.hprof
 .cxx/
-# *.keystore
-# !debug.keystore
+*.keystore
 .kotlin/
 
 # node.js
 #
 node_modules/
+.env
+.env.*
+!.env.example
 npm-debug.log
 yarn-error.log
 
