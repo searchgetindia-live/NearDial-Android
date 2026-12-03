@@ -1,0 +1,986 @@
+import React, { useState, useEffect, useContext } from 'react';
+import { TouchableOpacity, ScrollView, Alert } from 'react-native';
+import { useRoute } from '@react-navigation/native';
+import { StyleSheet, Text, View, Image, Linking, Button } from 'react-native';
+import { AppProvider, AppContextScreen } from './useContextScr/AppContextScreen';
+import { Dropdown } from 'react-native-element-dropdown';
+import BusinessTwo from '../assets/businessTwo.jpg';
+import BusinessOne from '../assets/businessOne.jpg';
+import config from '../config';
+import axios from "axios";
+import ImagePicker from 'react-native-image-crop-picker';
+import Ionicons from 'react-native-vector-icons/SimpleLineIcons';
+import LottieView from "lottie-react-native";
+
+
+
+
+export default function Searches({ props, navigation, route }) {
+
+
+  // useState & Variable Declration;
+  const [useApiStateDistrict, setAPiStateDistrict] = useState([])
+  const [getDistrictData, setDistrictData] = useState([]);
+  const [getSubDistrictData, setSubDistrictData] = useState([]);
+  const [useMyArea, setMyArea] = useState([]);
+  const [setLastAreaHere, useLastAreaHERE] = useState([])
+  //.......................SAVA DATA LIST...........................
+  const [setSaveSTATEName, SaveSTATEName] = useState('')
+
+  const [setSaveDistrictName, SaveDISTRICTName] = useState('')
+  const [setSaveSUBDistrictName, SaveSUBDISTRICTName] = useState('')
+  const [setSaveAreaName, SaveAreaName] = useState('')
+  const [setSaveServiceName, SaveServiceName] = useState('')
+
+  //.........................Business Api.............................
+  const [useBusinessApi, setBusinessApi] = useState([])
+  const [useLiveUserData, setLiveUserData] = useState()
+  const [useNewLocation, setNewLocation] = useState()
+  const [refresh, setRefresh] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
+  // Use Context  Hook
+  const { token, setToken, userProfile, setUserProfile } = useContext(AppContextScreen);
+
+console.log("useLiveUserData" , useLiveUserData);
+
+  const userId = userProfile?.user?.id;
+  //  areaList Filter
+  useEffect(() => {
+    LiveGetData();
+  }, []);
+
+  const LiveGetData = async () => {
+    setRefresh(!refresh);
+
+    try {
+      const response = await fetch(`${config.BASE_URL}/api/users/${userId}?populate=*`,
+        {
+          headers: {
+            Authorization: `Bearer ${config.SearchToken}`,
+            'Content-Type': 'multipart/form-data',
+          },
+        }
+
+      );
+      const json_rsons = await response.json();
+      // setData(json_rsons.data);
+
+      setLiveUserData(json_rsons)
+    } catch (error) {
+      console.error(error);
+    } finally {
+    }
+  };
+
+
+
+
+  useEffect(() => {
+
+    axios.get(`${config.BASE_URL}/api/all-state-lists`,
+      { headers: { Authorization: `Bearer ${config.SearchToken}` }, }
+    )
+      .then(res => {
+        const ALLnewList = res.data.data;
+        const STATEandDistrctValue = ALLnewList.map(item => {
+          const { createdAt, updatedAt, publishedAt, ...rest } = item.attributes;
+          return { id: item.id, attributes: rest };
+        });
+
+        let StateValueList = [...new Map(STATEandDistrctValue.map(item => [item.attributes['STATE_NAME'], item.attributes])).values()];
+
+        setAPiStateDistrict(StateValueList);
+
+      });
+
+  }, [])
+
+
+  //............................................................................................
+
+
+  function onClickSTATEName(item) {
+
+    axios.get(`${config.BASE_URL}/api/all-state-districts?&filters[STATE_NAME][$eq]=${item}`,
+      { headers: { Authorization: `Bearer ${config.SearchToken}` }, })
+      .then(res => {
+        const ALLnewList = res.data.data;
+        const UpdateList = ALLnewList.map(item => {
+          const { createdAt, updatedAt, publishedAt, ...rest } = item.attributes;
+          return { id: item.id, attributes: rest };
+        });
+        let STATEandDistrctValueupdated = [...new Map(UpdateList.map(item => [item.attributes['DISTRICT_NAME'], item.attributes])).values()];
+
+        STATEandDistrctValueupdated.sort();
+        setDistrictData(STATEandDistrctValueupdated);
+
+      });
+  }
+
+
+  //-----------------Handle Distrct Data--------------------------------/
+  async function handleSubDistrict(item) {
+    setIsLoading(true);
+
+    const STATE_LIST = setSaveSTATEName;
+    const urls = [
+      `${config.LOCATION_URL}/api/maharashtras?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/gujarat-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/delhi-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/andaman-and-nicobar-islands?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/andhrapradesh-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/arunachalpradesh-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/assam-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/chhattisgarh-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/dadra-and-nagar-havelis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/daman-and-diu-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/haryana-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/himachalpradesh-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/jharkhand-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/karnataka-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/kerala-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/lakshadweep-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/manipur-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/meghalaya-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/mizoram-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/odisha-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/puducherry-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/punjab-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/rajasthan-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/tamil-nadu-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/tripura-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/uttarakhand-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+      `${config.LOCATION_URL}/api/west-bengal-apis?filters[STATE_NAME][$eq]=${STATE_LIST}&filters[DISTRICT_NAME][$eq]=${item}`,
+
+    ];
+    const fetchOptions = {
+      method: "GET",
+      headers: {
+        "Authorization": `Bearer ${config.Universal}`
+      }
+    };
+
+    const requests = urls.map(url => fetch(url, fetchOptions));
+
+    Promise.all(requests)
+      .then(responses => Promise.all(responses.map(response => response.json())))
+      .then(data => {
+
+        //---------MAHARASHTRA----------//
+        const MaharashtraList = data[0]?.data;
+        //-------Gujarat----------------//
+        const GujaratList = data[1]?.data;
+        //---------DELHI---------------//
+        const DelhiList = data[2]?.data;
+
+        //---------Andaman---------------//
+        const Andaman = data[3]?.data;
+
+        //---------Andhrapradesh---------------//
+        const Andhrapradesh = data[4]?.data;
+
+        //---------Arunachalpradesh---------------//
+        const Arunachalpradesh = data[5]?.data;
+
+        //---------assam---------------//
+        const Assam = data[6]?.data;
+
+        //---------chhattisgarh---------------//
+        const Chhattisgarh = data[7]?.data;
+
+        //---------DadraHavelis---------------//
+        const DadraHavelis = data[8]?.data;
+
+        //---------DamanDiu---------------//
+        const DamanDiu = data[9]?.data;
+
+        //---------Haryana---------------//
+        const Haryana = data[10]?.data;
+
+        //---------Himachalpradesh---------------//
+        const Himachalpradesh = data[11]?.data;
+
+        //---------Jharkhand---------------//
+        const Jharkhand = data[12]?.data;
+
+        //---------Karnataka---------------//
+        const Karnataka = data[13]?.data;
+
+        //---------Kerala---------------//
+        const Kerala = data[14]?.data;
+
+        //---------Lakshadweep---------------//
+        const Lakshadweep = data[15]?.data;
+
+        //------------------------//
+        const Manipur = data[16]?.data;
+
+        //---------Meghalaya---------------//
+        const Meghalaya = data[17]?.data;
+
+        //---------Mizoram---------------//
+        const Mizoram = data[18]?.data;
+
+        //---------Odisha---------------//
+        const Odisha = data[19]?.data;
+
+        //---------Puducherry---------------//
+        const Puducherry = data[20]?.data;
+
+        //---------Punjab---------------//
+        const Punjab = data[21]?.data;
+
+        //---------rajasthan---------------//
+        const Rajasthan = data[22]?.data;
+
+        //---------TamilNadu---------------//
+        const TamilNadu = data[23]?.data;
+
+        //---------Tripura---------------//
+        const Tripura = data[24]?.data;
+
+        //---------Uttarakhand---------------//
+        const Uttarakhand = data[25]?.data;
+
+        //---------WestBengal---------------//
+        const WestBengal = data[26]?.data;
+
+
+        //----------All STATE API Murrge //
+        const MyAllLoc = [
+          ...MaharashtraList,
+          ...GujaratList,
+          ...DelhiList,
+          ...Andaman,
+          ...Andhrapradesh,
+          ...Arunachalpradesh,
+          ...Assam,
+          ...Chhattisgarh,
+          ...DadraHavelis,
+          ...DamanDiu,
+          ...Haryana,
+          ...Himachalpradesh,
+          ...Jharkhand,
+          ...Karnataka,
+          ...Kerala,
+          ...Lakshadweep,
+          ...Manipur,
+          ...Meghalaya,
+          ...Mizoram,
+          ...Odisha,
+          ...Puducherry,
+          ...Punjab,
+          ...Rajasthan,
+          ...TamilNadu,
+          ...Tripura,
+          ...Uttarakhand,
+          ...WestBengal
+        ]
+
+
+
+
+        const AllApiLIST = MyAllLoc.map(item => {
+          const { createdAt, updatedAt, publishedAt, ...rest } = item.attributes;
+          return { id: item.id, attributes: rest };
+        });
+        setIsLoading(false);
+        useLastAreaHERE(AllApiLIST)
+        let All_API_Filter = [...new Map(AllApiLIST.map(item_2 => [item_2.attributes['SUB_DISTRICT_NAME'], item_2.attributes])).values()];
+        All_API_Filter.sort();
+        setSubDistrictData(All_API_Filter);
+      })
+      .catch(error => {
+        // Handle errors
+        console.error("An error occurred:", error);
+      });
+
+  };
+
+  //..............................Area and City Area.......................
+
+  const handleArea = item => {
+    let areadata = setLastAreaHere.filter(area_1 => area_1.attributes.SUB_DISTRICT_NAME == item);
+    areadata = [...new Map(areadata.map(itemValue => [itemValue.attributes['Area_Name'], itemValue.attributes])).values()];
+    areadata.sort();
+    setMyArea(areadata);
+  };
+
+
+  // BusinessApi Selection Field
+
+  const BusinessApi = async () => {
+    try {
+      const response = await fetch(`${config.BASE_URL}/api/services`,
+        {
+          headers: {
+            Authorization: `Bearer ${config.SearchToken}`,
+          },
+        }
+      );
+      const json_rsons = await response.json();
+      const B_API = json_rsons.data;
+      let B_Api_data = B_API.map(area_1 => area_1.attributes);
+      setBusinessApi(B_Api_data)
+      // console.log("BusinessApi" , B_Api_data)
+
+    } catch (error) {
+      console.error(error);
+    } finally {
+    }
+  };
+
+  // User Update Data
+  // ..........................................
+
+  const reqBody =
+  {
+    STATE_NAME: setSaveSTATEName,
+    DISTRICT_NAME: setSaveDistrictName,
+    SUB_DISTRICT_NAME: setSaveSUBDistrictName,
+    Area_Name: setSaveAreaName,
+    clientServiceName: setSaveServiceName,
+    user: userId,
+  };
+
+
+  //...........User ADD LOCATION DATA HERE...........
+  function handleADDdata() {
+    if ((setSaveSTATEName.trim() !== "") &&
+      (setSaveDistrictName.trim() !== "") &&
+      (setSaveSUBDistrictName.trim() !== "") &&
+      (setSaveServiceName.trim() !== "")) {
+      fetch(`${config.BASE_URL}/api/area-businesses?populate=*`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            //  Authorization: `Bearer ${token}`,
+            Authorization: `Bearer ${config.SearchToken}`,
+          },
+          body: JSON.stringify({ data: reqBody })
+        })
+        .then((data) => { return data.json(); })
+        .then((resp) => {
+
+          Alert.alert("STATUS", "Your Location & Business Is Added");
+          LiveGetData()
+
+
+        })
+        .catch((err) => {
+          console.log("err", err)
+          Alert.alert(err)
+        })
+
+    }
+    else {
+      Alert.alert("Select Your All  Area & Business")
+    }
+
+  }
+
+  //.................USER UPDATE LOCATION DATA HERE..................
+
+  function handleUpdateData() {
+    let AreaBsId = useLiveUserData?.area_business?.id;
+    let USERBUSINESS = useLiveUserData?.area_business;
+
+    if ((USERBUSINESS !== null) &&
+      (setSaveSTATEName.length !== 0) &&
+      (setSaveDistrictName.length !== 0) &&
+      (setSaveSUBDistrictName !== 0) &&
+      (setSaveServiceName.length !== 0)
+    ) {
+
+
+      // console.log("Live User data" ,)
+      fetch(`${config.BASE_URL}/api/area-businesses/${AreaBsId}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            Authorization: `Bearer ${config.SearchToken}`,
+          },
+          body: JSON.stringify({ data: reqBody })
+
+        }
+      )
+        .then((data) => { return data.json(); })
+        .then((data) => {
+          // console.log("data---", data)
+          Alert.alert("STATUS", "Your Location & Business Is Updateded ")
+          LiveGetData()
+          //navigation.navigate('Logout') 
+
+        })
+        .catch((err) => {
+          console.log("err", err)
+          Alert.alert(err)
+        })
+    }
+    else {
+      Alert.alert("Select Your Area & Business")
+
+    }
+  }
+
+
+  // Uplaod Business Images
+
+  function BusinessOneCall() {
+
+    // Generate a unique file name, e.g., using a timestamp
+    var timestamp = new Date().getTime();
+    var random = Math.floor(Math.random() * 100);
+
+    ImagePicker.openPicker({
+      width: 400,
+      height: 400,
+      cropping: true,
+    })
+      .then((image) => {
+        // Send the selected image to the server
+        const formData = new FormData();
+        formData.append('files', {
+          uri: image.path,
+          type: image.mime,
+          name: `BusinessImgOne_${timestamp}_${random}.jpg`,
+        });
+
+        // Make an Axios POST request to your Strapi backend to update the user's profile image
+        axios.post(`${config.BASE_URL}/api/upload?populate=*`,
+          formData, {
+          headers: {
+            'Authorization': 'Bearer ' + config.SearchToken, // Add user's JWT token
+            'Content-Type': 'multipart/form-data',
+          },
+        })
+          .then((response) => {
+            console.log('Image uploaded successfully');
+            //console.log("response" , response)
+            console.log("IMGNAME-->1", response)
+            const MyImgOneUrl = response.data[0].url;
+            //Alert.alert("Seccufull")
+            // Update the user's profile image URL in your app's state
+            AddBusinessOneImg(MyImgOneUrl)
+          })
+          .catch((error) => {
+            console.log('Image upload failed: ', error);
+            Alert.alert("internal problem")
+          });
+      })
+      .catch((error) => {
+        console.log('Image picker error: ', error);
+        Alert.alert("STATUS", "Current Image Not Uploaded");
+      });
+  }
+
+  function AddBusinessOneImg(MyImgOneUrl) {
+
+    const reqBodyImgOne = { BusinessImgoneURL: MyImgOneUrl };
+    let AreaBsId = useLiveUserData?.area_business?.id;
+    // let USERBUSINESS = useLiveUserData?.area_business;
+
+    if (true) {
+
+
+      // console.log("Live User data" ,)
+      fetch(`${config.BASE_URL}/api/area-businesses/${AreaBsId}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            Authorization: `Bearer ${config.SearchToken}`,
+          },
+          body: JSON.stringify({ data: reqBodyImgOne })
+
+        }
+      )
+        .then((data) => { return data.json(); })
+        .then((data) => {
+          // console.log("data---", data)
+          LiveGetData()
+          Alert.alert("STATUS", "Your Imges Uploaded ")
+
+          //navigation.navigate('Logout') 
+
+        })
+        .catch((err) => {
+          console.log("err", err)
+          Alert.alert(err)
+        })
+    }
+    else {
+      Alert.alert("wrong")
+
+    }
+
+  }
+
+
+  function BusinessTwoCall() {
+
+    // Generate a unique file name, e.g., using a timestamp
+    var timestamp = new Date().getTime();
+    var random = Math.floor(Math.random() * 100);
+
+    ImagePicker.openPicker({
+      width: 400,
+      height: 400,
+      cropping: true,
+    })
+      .then((image) => {
+        // Send the selected image to the server
+        const formData = new FormData();
+        formData.append('files', {
+          uri: image.path,
+          type: image.mime,
+          name: `BusinessImgOne_${timestamp}_${random}.jpg`,
+        });
+
+        // Make an Axios POST request to your Strapi backend to update the user's profile image
+        axios.post(`${config.BASE_URL}/api/upload?populate=*`,
+          formData, {
+          headers: {
+            'Authorization': 'Bearer ' + config.SearchToken, // Add user's JWT token
+            'Content-Type': 'multipart/form-data',
+          },
+        })
+          .then((response) => {
+            console.log('Image uploaded successfully');
+            const MyImgTwoUrl = response.data[0].url;
+            AddBusinessTwoImg(MyImgTwoUrl)
+          })
+          .catch((error) => {
+            console.log('Image upload failed: ', error);
+            Alert.alert("internal problem")
+          });
+      })
+      .catch((error) => {
+        console.log('Image picker error: ', error);
+        Alert.alert("STATUS", "Current Image Not Uploaded");
+      });
+  }
+
+
+  function AddBusinessTwoImg(MyImgTwoUrl) 
+  {
+
+    const reqBodyImgTwo = { BusinessImgtwoURL: MyImgTwoUrl };
+    let AreaBsId = useLiveUserData?.area_business?.id;
+    // let USERBUSINESS = useLiveUserData?.area_business;
+
+    if (true) {
+      // console.log("Live User data" ,)
+      fetch(`${config.BASE_URL}/api/area-businesses/${AreaBsId}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            Authorization: `Bearer ${config.SearchToken}`,
+          },
+          body: JSON.stringify({ data: reqBodyImgTwo })
+        }
+      )
+        .then((data) => { return data.json(); })
+        .then((data) => {
+          // console.log("data---", data)
+          LiveGetData()
+          Alert.alert("STATUS", "Your Imges Uploaded ");
+        })
+        .catch((err) => {
+          console.log("err", err)
+          Alert.alert(err)
+        })
+    }
+    else {
+      Alert.alert("wrong")
+
+    }
+
+  }
+
+  return (
+
+    <>
+      <View className="h-[100%] bg-white">
+
+        {isLoading ? (
+          <>
+            <View className="justify-between items-center bg-slate-50">
+              
+              <Text className="color-[#606060]">Area / Location Loading</Text>
+            </View>
+
+          </>
+          //  <ActivityIndicator size="large" color="#f38c45" />
+        ) : (
+          <></>
+        )}
+
+
+        <ScrollView>
+          <View className="m-2 bg-[#fff]">
+
+
+            <View className="flex-row justify-center ">
+              <View className="w-[50%] m-1">
+                {/* drop 1 */}
+                <Dropdown
+                  style={styles.dropdown}
+                  placeholderStyle={styles.placeholderStyle}
+                  selectedTextStyle={styles.selectedTextStyle}
+                  inputSearchStyle={styles.inputSearchStyle}
+                  itemTextStyle={styles.itemTextStyle}
+                  search
+                  maxHeight={400}
+                  // API DATA
+                  data={useApiStateDistrict}
+                  // Lable Data
+                  labelField="STATE_NAME"
+                  valueField="STATE_NAME"
+                  // HooK Data & Live value & Selected Value
+
+                  placeholder="1.State"
+                  searchPlaceholder="Search..."
+                  onChange={item => {
+                    onClickSTATEName(item.STATE_NAME)
+                    // Save Current STATE NAME
+                    SaveSTATEName(item.STATE_NAME)
+
+                  }}
+                />
+              </View>
+
+              <View className="w-[50%] m-1">
+                {/* drop 2 */}
+                <Dropdown
+                  style={styles.dropdown}
+                  placeholderStyle={styles.placeholderStyle}
+                  selectedTextStyle={styles.selectedTextStyle}
+                  inputSearchStyle={styles.inputSearchStyle}
+                  itemTextStyle={styles.itemTextStyle}
+                  search
+                  maxHeight={400}
+                  // API DATA
+                  data={getDistrictData}
+                  // Lable Data
+                  labelField="DISTRICT_NAME"
+                  valueField="DISTRICT_NAME"
+                  // HooK Data & Live value & Selected Value
+                  // value={useDistrictName}
+                  placeholder="2. District"
+                  searchPlaceholder="Search..."
+                  onChange={item => {
+                    handleSubDistrict(item.DISTRICT_NAME);
+                    SaveDISTRICTName(item.DISTRICT_NAME)
+                  }}
+                />
+              </View>
+
+            </View>
+
+            <View className="flex-row justify-center ">
+              <View className="w-[50%] m-1">
+                {/* drop 3 */}
+                <Dropdown
+                  style={styles.dropdown}
+                  placeholderStyle={styles.placeholderStyle}
+                  selectedTextStyle={styles.selectedTextStyle}
+                  inputSearchStyle={styles.inputSearchStyle}
+                  itemTextStyle={styles.itemTextStyle}
+                  search
+                  maxHeight={400}
+                  // API DATA
+                  data={getSubDistrictData}
+                  // Lable Data
+                  labelField="SUB_DISTRICT_NAME"
+                  valueField="SUB_DISTRICT_NAME"
+                  // HooK Data & Live value & Selected Value
+                  placeholder="3.City/Sub District"
+                  searchPlaceholder="Search..."
+                  onChange={item => {
+                    handleArea(item.SUB_DISTRICT_NAME);
+                    SaveSUBDISTRICTName(item.SUB_DISTRICT_NAME)
+                  }}
+                />
+              </View>
+
+              <View className="w-[50%] m-1">
+                {/* drop 4 */}
+                <Dropdown
+                  style={styles.dropdown}
+                  placeholderStyle={styles.placeholderStyle}
+                  selectedTextStyle={styles.selectedTextStyle}
+                  inputSearchStyle={styles.inputSearchStyle}
+                  itemTextStyle={styles.itemTextStyle}
+                  itemContainerStyle={styles.itemContainerStyle}
+                  search
+                  maxHeight={450}
+                  // API DATA
+                  data={useMyArea}
+                  // Lable Data
+                  labelField="Area_Name"
+                  valueField="Area_Name"
+                  // HooK Data & Live value & Selected Value
+
+                  placeholder="4.Villege/Area"
+                  searchPlaceholder="Search..."
+                  onChange={item => {
+                    SaveAreaName(item.Area_Name)
+                    BusinessApi()
+                  }}
+                />
+
+              </View>
+
+            </View>
+
+            <View className="flex-row justify-center ">
+              <View className="w-[50%] m-1">
+                {/* drop 5 */}
+                <Dropdown
+                  style={styles.dropdown}
+                  placeholderStyle={styles.placeholderStyle}
+                  selectedTextStyle={styles.selectedTextStyle}
+                  inputSearchStyle={styles.inputSearchStyle}
+                  itemTextStyle={styles.itemTextStyle}
+                  itemContainerStyle={styles.itemContainerStyle}
+                  search
+                  maxHeight={400}
+                  // API DATA
+                  data={useBusinessApi}
+                  labelField="Service_Name"
+                  valueField="Service_Name"
+                  placeholder="5.Business Name"
+                  searchPlaceholder="Search..."
+                  onChange={item => {
+                    SaveServiceName(item.Service_Name)
+
+                  }}
+                />
+              </View>
+
+              <View className="w-[50%] m-1">
+                {/* drop 6 */}
+                {useLiveUserData?.area_business == null &&
+                  <Button title="Submit" color="#f38c45" onPress={handleADDdata} />
+                }
+
+                {useLiveUserData?.area_business !== null &&
+                  <Button title="Update Location" color="#f38c45" onPress={handleUpdateData} />
+                }
+              </View>
+
+            </View>
+
+
+
+            <View>
+
+              <View className="pl-4 pb-3">
+
+                <Text className='color-[#000] text-lg pt-4'>{userProfile?.user?.fullname}</Text>
+              </View>
+              <Text className='color-[#1e8742] text-sm pt-2 pb-2'>Your Area And Business  </Text>
+              <View className="flex flex-row">
+                <View>
+                  <Text className='color-[#000] text-sm p-1 uppercase'>BUSINESS NAME :  <Ionicons name="check" size={10} color={"#000"} /> {useLiveUserData?.area_business?.clientServiceName} </Text>
+                  <Text className='color-[#000] text-sm p-1 uppercase'>STATE NAME : <Ionicons name="check" size={10} color={"#000"} /> {useLiveUserData?.area_business?.STATE_NAME}</Text>
+                  <Text className='color-[#000] text-sm p-1 uppercase'>DISTRICT NAME : <Ionicons name="check" size={10} color={"#000"} /> {useLiveUserData?.area_business?.DISTRICT_NAME} </Text>
+                  <Text className='color-[#000] text-sm p-1 uppercase'>CITY /AREA NAME :  <Ionicons name="check" size={10} color={"#000"} />  {useLiveUserData?.area_business?.SUB_DISTRICT_NAME} </Text>
+                  <Text className='color-[#000] text-sm p-1 uppercase'> CURRENT AREA: <Ionicons name="check" size={10} color={"#000"} /> {useLiveUserData?.area_business?.Area_Name} </Text>
+                </View>
+
+              </View>
+
+
+            </View>
+
+
+            {
+              useLiveUserData?.area_business ?
+                <>
+
+                  <View className="pt-5 items-center justify-center pb-5 ">
+                    <Text className="text-sm color-[#000]">Add Your Business Images Here</Text>
+                    <Text className="text-sm color-[#000]">अपनी व्यावसायिक छवियाँ यहां जोड़ें</Text>
+                  </View>
+                  <View className="flex flex-row  pb-8 pt-8">
+
+                    <View className='w-[50%] items-center justify-center '>
+
+                      {
+                        useLiveUserData?.area_business?.BusinessImgoneURL ?
+                          <>
+                            <Image
+                              source={{ uri: `${config?.BASE_URL}${useLiveUserData?.area_business?.BusinessImgoneURL}` }}
+                              style={styles.imageone}
+                            />
+
+                            <View style={styles.iconContainer}>
+                              <TouchableOpacity onPress={BusinessOneCall}>
+                                <Ionicons name="camera" size={30} color={"#fff"} />
+                              </TouchableOpacity>
+                            </View>
+                          </>
+                          :
+                          <>
+                            <Image source={BusinessOne} style={{ width: 140, height: 140 }} />
+                            <View style={styles.iconContainer}>
+                              <TouchableOpacity onPress={BusinessOneCall}>
+                                <Ionicons name="camera" size={30} color={"#fff"} />
+                              </TouchableOpacity>
+                            </View>
+                          </>
+                      }
+                    </View>
+
+
+                    <View className='w-[50%] items-center justify-center '>
+
+                      {
+                        useLiveUserData?.area_business?.BusinessImgtwoURL ?
+                          <>
+                            <Image source={{ uri: `${config.BASE_URL}${useLiveUserData?.area_business?.BusinessImgtwoURL}` }}
+                              style={styles.imagetwo} />
+
+                            <View style={styles.iconContainer}>
+                              <TouchableOpacity onPress={BusinessTwoCall}>
+                                <Ionicons name="camera" size={30} color={"#fff"} />
+                              </TouchableOpacity>
+                            </View>
+                          </>
+
+                          :
+                          <>
+                            <Image source={BusinessTwo} style={styles.imagetwo} />
+                            <View style={styles.iconContainer}>
+                              <TouchableOpacity onPress={BusinessTwoCall}>
+                                <Ionicons name="camera" size={30} color={"#fff"} />
+                              </TouchableOpacity>
+                            </View>
+                          </>
+                         }
+                    </View>
+
+
+                  </View>
+                </>
+                : <Text>First Add Your Area And Business Name </Text>
+
+            }
+          </View>
+        </ScrollView>
+      </View>
+    </>
+
+  );
+}
+
+const styles = StyleSheet.create({
+  BoxContainer: {
+    width: '100%',
+    flexDirection: 'row',
+    flexWrap: 'nowrap',
+  },
+
+  Box1: {
+    width: '50%',
+  },
+
+  Box2: {
+    width: '50%',
+  },
+
+
+  dropdownBox1: {
+    padding: 5,
+  },
+  dropdownBox2: {
+    padding: 5,
+  },
+  dropdownBox3: {
+    padding: 5,
+  },
+  dropdownBox4: {
+    padding: 5,
+  },
+
+  dropdown: {
+    height: 35,
+    borderColor: 'gray',
+    borderWidth: 0.5,
+    paddingHorizontal: 6,
+    fontFamily: 'Montserrat',
+  },
+
+  label: {
+    backgroundColor: 'white',
+    left: 22,
+    top: 8,
+    zIndex: 999,
+    paddingHorizontal: 8,
+    fontSize: 14,
+    color: '#000',
+    fontFamily: 'Montserrat',
+  },
+  placeholderStyle: {
+    fontSize: 14,
+    color: '#000',
+    fontFamily: 'Montserrat',
+  },
+  selectedTextStyle: {
+    fontSize: 14,
+    color: '#000',
+    fontFamily: 'Montserrat',
+  },
+
+  inputSearchStyle: {
+    height: 35,
+    fontSize: 14,
+    fontFamily: 'Montserrat',
+    color: '#000',
+  },
+  itemTextStyle: {
+    color: '#000',
+    fontSize: 14,
+    fontFamily: 'Montserrat',
+  },
+  itemContainerStyle: {
+    backgroundColor: '#fff',
+  },
+
+  imageone: {
+    width: 180,
+    height: 180,
+    borderRadius: 100, 
+  },
+  imagetwo: {
+    width: 180,
+    height: 180,
+    borderRadius: 100,
+  },
+  iconContainer: {
+    position: 'relative',
+    right: 50, // Position the icon to the left side
+    bottom: '10%',
+    transform: [{ translateY: -15 }],
+    width: 50,
+    height: 50,
+    borderRadius: 25, // To make the icon background circular
+    backgroundColor: '#1e8742', // Background color for the icon
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+});
+
+
+

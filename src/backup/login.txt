@@ -1,0 +1,230 @@
+import { View, Text, TextInput, Alert, ScrollView, Button, Image, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect, useContext } from 'react';
+// import {useRoute} from '@react-navigation/native';
+import logo from '../assets/SGI-logo.png';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import axios from 'axios';
+import { AppProvider, AppContextScreen } from './useContextScr/AppContextScreen';
+import Ionicons from 'react-native-vector-icons/SimpleLineIcons';
+import config from '../config';
+
+
+
+
+
+
+export default function Login({ navigation }) {
+
+
+  const { userProfile, setUserProfile } = useContext(AppContextScreen);
+
+
+  const [isLoading, setIsLoading] = useState(false);
+
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [isPasswordVisible, setPasswordVisibility] = useState(false);
+
+  const togglePasswordVisibility = () => {
+    setPasswordVisibility(!isPasswordVisible);
+  };
+
+
+
+  const reqBody = {
+    identifier: username, // or email
+    password: password,
+
+  };
+
+
+
+  const handleLogin = async () => {
+
+    setIsLoading(true);
+
+
+    try {
+      const response = await fetch(`${config.BASE_URL}/api/auth/local?populate=*`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${config.SearchToken}`,
+        },
+        body: JSON.stringify({
+          identifier: username,
+          password,
+        }),
+      });
+
+
+      if (response.ok) {
+        const data = await response.json();
+        const jwtToken = data;
+
+
+
+        const jsonString = JSON.stringify(jwtToken);
+        // Store the JSON string in AsyncStorage
+        AsyncStorage.setItem('myTokenObject', jsonString)
+          .then(() => { console.log('Object stored successfully') })
+          .catch((error) => { console.error('Error storing object:', error.message); });
+
+
+        AsyncStorage.getItem('myTokenObject')
+          .then((storedJsonString) => {
+            const storedObject = JSON.parse(storedJsonString);
+            setUserProfile(storedObject)
+
+          })
+          .catch((error) => {
+            console.error('Error retrieving object:', error.message)
+          });
+
+
+        navigation.navigate('User Profile')
+
+        //Alert.alert( 'STATUS', "You have successfully logged in") 
+
+      } else {
+
+        Alert.alert(
+          'STATUS',
+          'Login failed. Please check your credentials and try again',
+        );
+
+      }
+    } catch (error) {
+      //console.error('Error:', error);
+      Alert.alert("Authentication failed")
+    }
+    finally {
+      setIsLoading(false);
+    }
+  };
+
+  async function handlHome() {
+    setUserProfile(null)
+    navigation.navigate('SearchGetIndia')
+
+  }
+
+  async function handleReset() {
+    // Alert.alert("STATUS" , "The reset feature is presently turned off")
+    navigation.navigate('ForgetPassword')
+  }
+
+
+  async function NewRegistration() {
+    navigation.navigate('Registration')
+
+  }
+
+
+  return (
+    <>
+
+
+
+      <View className="bg-white pt-4 pl-5" >
+        <Text onPress={handlHome} className="color-[#000]">
+          <Text className="text-sm"> BACK </Text>
+        </Text>
+      </View>
+
+
+      <View className='flex-1  bg-white items-center justify-center'>
+
+        <View className="  bg-[#eeb859] rounded-full absolute h-[100] w-[100] -top-14 -right-10"></View>
+
+        <View className='p-8 w-full max-w-sm '>
+
+          <View className='items-center justify-center'>
+            <Image source={logo} className=" h-[70] w-[120] mb-5 " />
+          </View>
+
+          <ScrollView>
+
+            <TextInput
+              className='w-full bg-white border border-slate-200 rounded-md h-12 px-4 mb-4 text-black'
+              placeholderTextColor="#000"
+              placeholder="Enter Mobile No"
+              value={username}
+              keyboardType="phone-pad"
+              onChangeText={setUsername}
+            />
+
+            <TextInput
+              className='w-full bg-white border border-slate-200 rounded-md h-12 px-4 text-black'
+              placeholderTextColor="#000"
+              placeholder="Enter Password"
+              secureTextEntry={!isPasswordVisible} // Use secureTextEntry to hide the password
+              // secureTextEntry
+              value={password}
+              // onChangeText={setPassword}
+              onChangeText={(text) => setPassword(text)}
+            />
+            <View>
+              <TouchableOpacity onPress={togglePasswordVisibility}>
+                <Text className="text-right pt-2 pb-2 color-[#000]">{isPasswordVisible ? 'Hide' : 'Show'}</Text>
+              </TouchableOpacity>
+            </View>
+
+
+
+
+            {isLoading ? (
+              <>
+                <View className="justify-between items-center">
+             
+                </View>
+
+              </>
+              //  <ActivityIndicator size="large" color="#f38c45" />
+            ) : (
+              <Button color="#f38c45" title="Login" onPress={handleLogin} />
+            )}
+
+
+
+
+            <View className='pt-8 flex flex-row'>
+              <View className="w-[50%]">
+                <Text className='color-[#f38c45] font-bold '
+                  onPress={NewRegistration}
+                >New Registration
+                </Text>
+
+              </View>
+
+              <View className="w-[50%]">
+
+                <Text className='color-[#000] text-right'
+                  onPress={handleReset}>Reset Password</Text>
+              </View>
+
+            </View>
+
+
+
+
+          </ScrollView>
+        </View>
+
+      </View>
+      {/* <View className="  bg-[#1e8742] rounded-full absolute  -bottom-10 -left-10 h-[100] w-[100]"></View> */}
+
+    </>
+  );
+}
+
+
+
+
+
+
+
+
+
+
+

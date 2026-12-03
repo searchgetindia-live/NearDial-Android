@@ -1,0 +1,373 @@
+import React, { useEffect, useState, useContext ,useRef } from 'react';
+import {
+  View,
+  Text,
+  Image,
+  Linking,
+  ScrollView,
+  StyleSheet,
+  Modal,
+  TouchableOpacity,
+  Dimensions,
+  StatusBar,
+  TextInput,
+  Alert,
+  ActivityIndicator,
+} from 'react-native';
+
+import { WebView } from 'react-native-webview';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Buffer } from 'buffer';
+
+import config from '../config';
+import userProfilePlaceholder from '../assets/userProfile.png';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import LottieView from 'lottie-react-native';
+import { AppContextScreen } from './useContextScr/AppContextScreen';
+
+// --- ADMOB IMPORT ---
+import { BannerAd, BannerAdSize, InterstitialAd, AdEventType, TestIds } from 'react-native-google-mobile-ads';
+
+/* ================= CONSTANTS ================= */
+const { width } = Dimensions.get('window');
+
+// Banner ki real ID rakhi hai
+const bannerAdUnitId = 'ca-app-pub-1131325838607904/5410127746';
+
+// Interstitial ke liye TEST ID use ki hai (Testing ke liye)
+ const interstitialAdUnitId = TestIds.INTERSTITIAL; 
+
+// LIVE KARNE KE LIYE upar wali line ko comment karein aur niche wali line se // hatayein:
+ // const interstitialAdUnitId = 'ca-app-pub-1131325838607904/7614931675';
+
+// Interstitial Instance
+const interstitial = InterstitialAd.createForAdRequest(interstitialAdUnitId, {
+  requestNonPersonalizedAdsOnly: true,
+});
+
+const COLORS = {
+  primary: '#f38c45',
+  secondary: '#1e8742',
+  white: '#FFF',
+  black: '#000',
+  lightGray: '#f8f9fa',
+  gray: '#6c757d',
+  border: '#dee2e6',
+};
+
+const SIZES = {
+  base: 8,
+  font: 14,
+  h1: 24,
+  h2: 18,
+  h3: 16,
+};
+
+/* ================= MAIN SCREEN ================= */
+export default function UserInformation({ route }) {
+
+  const adShownRef = useRef(false);
+  const { callUser, setCallUser } = useContext(AppContextScreen);
+
+  const { item } = route.params;
+  const user = item?.attributes?.user?.data?.attributes;
+  const business = item?.attributes;
+
+  /* ---------- MODAL STATES ---------- */
+  const [modalVisible, setModalVisible] = useState(false);
+  const [selectedImage, setSelectedImage] = useState(null);
+  const [otpVisible, setOtpVisible] = useState(false);
+  const [otpURL, setOtpURL] = useState(null);
+  const [showWebView, setShowWebView] = useState(true);
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [verifiedPhone, setVerifiedPhone] = useState('');
+  const [formAvailable, setFormAvailable] = useState(false);
+  const [formData, setFormData] = useState({ name: '', email: '' });
+  const [submitting, setSubmitting] = useState(false);
+
+  const [enquiryVisible, setEnquiryVisible] = useState(false);
+  const [enquiryForm, setEnquiryForm] = useState({ name: '', email: '', about_enquiry: '' });
+  const [enquirySubmitting, setEnquirySubmitting] = useState(false);
+
+  /* ---------- INTERSTITIAL AD LOGIC (2 SEC DELAY) ---------- */
+ /* ---------- INTERSTITIAL AD LOGIC (LIMITED TO 1 TIME) ---------- */
+  useEffect(() => {
+    let timer;
+    
+    const unsubscribeLoaded = interstitial.addAdEventListener(
+      AdEventType.LOADED,
+      () => {
+        // Sirf tabhi dikhayenge agar adShownRef false hai
+        if (!adShownRef.current) {
+          console.log('Ad Loaded! Showing for the first time...');
+          timer = setTimeout(() => {
+            interstitial.show();
+            adShownRef.current = true; // Mark kar diya ki ad dikh gaya
+          }, 2000);
+        }
+      }
+    );
+
+    const unsubscribeClosed = interstitial.addAdEventListener(
+      AdEventType.CLOSED,
+      () => {
+        // Jab user ad band kare, tab naya ad load toh ho jaye par automatic show na ho
+        interstitial.load();
+      }
+    );
+
+    // Initial load call
+    interstitial.load();
+
+    return () => {
+      unsubscribeLoaded();
+      unsubscribeClosed();
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
+  /* ---------- STORAGE & OTP LOGIC ---------- */
+  useEffect(() => {
+    const loadCallUser = async () => {
+      const savedUser = await AsyncStorage.getItem('CALL_USER');
+      if (savedUser) setCallUser(JSON.parse(savedUser));
+    };
+    loadCallUser();
+    setOtpURL('https://auth.phone.email/sign-in?countrycode=+91&phone_no=7066343644&auth_type=4');
+  }, []);
+
+  const saveUser = async (userData) => {
+    await AsyncStorage.setItem('CALL_USER', JSON.stringify(userData));
+    setCallUser(userData);
+  };
+
+  const base64UrlDecode = (base64Url) => {
+    try {
+      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+      return JSON.parse(Buffer.from(base64, 'base64').toString('utf-8'));
+    } catch { return null; }
+  };
+
+  const handleMessage = (event) => {
+    setIsVerifying(true);
+    try {
+      const token = event.nativeEvent.data;
+      const payload = token.split('.')[1];
+      const decoded = base64UrlDecode(payload);
+      if (decoded?.phone_no) {
+        const phone = String(decoded.phone_no);
+        setVerifiedPhone(phone);
+        setShowWebView(false);
+        checkMobileNumberExists(phone);
+      } else {
+        Alert.alert('OTP Error', 'Invalid OTP');
+      }
+    } finally { setIsVerifying(false); }
+  };
+
+  const checkMobileNumberExists = async (mobile) => {
+    try {
+      const response = await fetch(`${config.BASE_URL}/api/user-call-infos?filters[call_user_number][$eq]=${mobile}`,
+        { headers: { Authorization: `Bearer ${config.SearchToken}` } });
+      const result = await response.json();
+      if (result?.data?.length > 0) {
+        const u = result.data[0];
+        await saveUser({ id: u.id, name: u.attributes.call_user_name, phone: u.attributes.call_user_number, email: u.attributes.call_user_email });
+        setOtpVisible(false);
+        setFormAvailable(false);
+      } else { setFormAvailable(true); }
+    } catch (e) { console.log(e); }
+  };
+
+  const handleSubmit = async () => {
+    if (!formData.name || !formData.email) { Alert.alert('Validation', 'Fill all fields'); return; }
+    setSubmitting(true);
+    try {
+      const payload = { data: { call_user_name: formData.name, call_user_number: verifiedPhone, call_user_email: formData.email } };
+      const response = await fetch(`${config.BASE_URL}/api/user-call-infos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.SearchToken}` },
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json();
+      await saveUser({ id: result.data.id, name: result.data.attributes.call_user_name, phone: result.data.attributes.call_user_number, email: result.data.attributes.call_user_email });
+      setOtpVisible(false);
+      setFormAvailable(false);
+    } finally { setSubmitting(false); }
+  };
+
+  const handleEnquirySubmit = async () => {
+    if (!enquiryForm.about_enquiry) { Alert.alert('Validation', 'Please fill "About Enquiry" field'); return; }
+    if (!callUser?.phone) { Alert.alert('Error', 'User not verified'); return; }
+    setEnquirySubmitting(true);
+    try {
+      const payload = {
+        data: {
+          enquiry_user_name: callUser.name || 'NA',
+          enquiry_mo_no: callUser.phone || 'NA',
+          enquiry_email: callUser.email || 'NA@gmail.com',
+          enquiry_service_name: business?.clientServiceName || 'NA',
+          about_enquiry: enquiryForm.about_enquiry || 'NA',
+          enquiry_service_provider_user_no: user?.username || 'NA',
+        },
+      };
+      const response = await fetch(`${config.BASE_URL}/api/enquiry-data-apis`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.SearchToken}` },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) throw new Error();
+      Alert.alert('Success', 'Enquiry submitted');
+      setEnquiryVisible(false);
+      setEnquiryForm({ ...enquiryForm, about_enquiry: '' });
+    } catch { Alert.alert('Error', 'Failed'); } finally { setEnquirySubmitting(false); }
+  };
+
+  const injectedJS = `(function(){document.querySelectorAll('h6,p').forEach(el=>el.style.display='none');const b=document.getElementById('btn_ph_login');if(b)b.textContent='Send';})();true;`;
+
+  const InfoRow = ({ icon, text, isHalfWidth = false }) => {
+    if (!text) return null;
+    return (
+      <View style={[styles.infoRow, isHalfWidth && styles.infoRowHalf]}>
+        <Ionicons name={icon} size={20} color={COLORS.secondary} />
+        <Text style={styles.infoText}>{text}</Text>
+      </View>
+    );
+  };
+
+  return (
+    <>
+      <StatusBar backgroundColor={COLORS.lightGray} />
+      <ScrollView style={styles.container}>
+        {/* --- HEADER --- */}
+        <View style={styles.headerContainer}>
+          <Image style={styles.profileImage} source={user?.profileimgURL ? { uri: `${config.BASE_URL}${user.profileimgURL}` } : userProfilePlaceholder} />
+          <Text style={styles.userName}>{user?.fullname || 'Business User'}</Text>
+          <Text style={styles.rating}>⭐⭐⭐☆☆</Text>
+          {user?.Status === true && (
+            <View style={styles.verifiedBadge}>
+              <Ionicons name="shield-checkmark" size={14} color={COLORS.white} />
+              <Text style={styles.verifiedText}>Verified</Text>
+            </View>
+          )}
+        </View>
+
+        {/* --- BUTTONS --- */}
+        <View style={styles.callButtonContainer}>
+          <TouchableOpacity style={styles.callButton} onPress={() => callUser?.phone ? Linking.openURL(`tel:${user?.username}`) : setOtpVisible(true)}>
+            <LottieView source={require('../assets/calling.json')} autoPlay loop style={{ width: 80, height: 80 }} />
+            <Text style={styles.callButtonText}>Call Now</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={[styles.callButton, { marginTop: 10, backgroundColor: '#1e8742' }]} onPress={() => callUser?.phone ? setEnquiryVisible(true) : setOtpVisible(true)}>
+            <Text style={styles.callButtonText}>Enquiry Now</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* --- DETAILS --- */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Contact & Location</Text>
+          <InfoRow icon="briefcase-outline" text={business?.clientServiceName} />
+          <View style={styles.infoRowContainer}>
+            <InfoRow icon="map-outline" text={business?.STATE_NAME} isHalfWidth={true} />
+            <InfoRow icon="map-outline" text={business?.DISTRICT_NAME} isHalfWidth={true} />
+            <InfoRow icon="business-outline" text={business?.SUB_DISTRICT_NAME} isHalfWidth={true} />
+            <InfoRow icon="location-outline" text={business?.Area_Name} isHalfWidth={true} />
+          </View>
+        </View>
+
+        {user?.Description && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>About</Text>
+            <Text style={styles.descriptionText}>{user.Description}</Text>
+          </View>
+        )}
+
+        {(business?.BusinessImgoneURL || business?.BusinessImgtwoURL) && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Business Gallery</Text>
+            <View style={styles.galleryContainer}>
+              {business.BusinessImgoneURL && <TouchableOpacity onPress={() => { setSelectedImage(`${config.BASE_URL}${business.BusinessImgoneURL}`); setModalVisible(true); }}>
+                <Image style={styles.galleryImage} source={{ uri: `${config.BASE_URL}${business.BusinessImgoneURL}` }} />
+              </TouchableOpacity>}
+              {business.BusinessImgtwoURL && <TouchableOpacity onPress={() => { setSelectedImage(`${config.BASE_URL}${business.BusinessImgtwoURL}`); setModalVisible(true); }}>
+                <Image style={styles.galleryImage} source={{ uri: `${config.BASE_URL}${business.BusinessImgtwoURL}` }} />
+              </TouchableOpacity>}
+            </View>
+          </View>
+        )}
+
+        {/* --- BANNER AD (Real ID) --- */}
+        <View style={{ alignSelf: 'center', marginVertical: 10 }}>
+          <BannerAd
+            unitId={bannerAdUnitId}
+            size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
+            requestOptions={{ requestNonPersonalizedAdsOnly: true }}
+          />
+        </View>
+      </ScrollView>
+
+      {/* --- MODALS --- */}
+      <Modal visible={otpVisible} transparent animationType="slide">
+        <View style={styles.overlay}><View style={styles.modalBox}><ScrollView>
+          <TouchableOpacity style={styles.closeBtn} onPress={() => setOtpVisible(false)}><Text style={styles.closeText}>✕</Text></TouchableOpacity>
+          {showWebView && otpURL && <WebView source={{ uri: otpURL }} onMessage={handleMessage} injectedJavaScript={injectedJS} style={{ height: 400 }} />}
+          {isVerifying && <ActivityIndicator />}
+          {formAvailable && <>
+            <TextInput placeholder="Name" style={styles.input} onChangeText={t => setFormData({ ...formData, name: t })} />
+            <TextInput placeholder="Email" style={styles.input} onChangeText={t => setFormData({ ...formData, email: t })} />
+            <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit}>{submitting ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff' }}>Submit</Text>}</TouchableOpacity>
+          </>}
+        </ScrollView></View></View>
+      </Modal>
+
+      <Modal visible={modalVisible} transparent={true} animationType="fade" onRequestClose={() => setModalVisible(false)}>
+        <View style={styles.modalBackground}>
+          <Image style={styles.fullscreenImage} source={{ uri: selectedImage }} />
+          <TouchableOpacity style={styles.closeButton} onPress={() => setModalVisible(false)}><Ionicons name="close" size={30} color={COLORS.white} /></TouchableOpacity>
+        </View>
+      </Modal>
+
+      <Modal visible={enquiryVisible} transparent animationType="slide">
+        <View style={styles.overlay}><View style={styles.modalBox}><ScrollView>
+          <TouchableOpacity style={styles.closeBtn} onPress={() => setEnquiryVisible(false)}><Text style={styles.closeText}>✕</Text></TouchableOpacity>
+          <Text style={{ marginBottom: 10, fontWeight: '600' }}>Enquiry Form</Text>
+          <TextInput style={[styles.input, { backgroundColor: '#f0f0f0' }]} value={callUser?.name} editable={false} />
+          <TextInput style={[styles.input, { backgroundColor: '#f0f0f0' }]} value={callUser?.phone} editable={false} />
+          <TextInput placeholder="About Enquiry" style={[styles.input, styles.textArea]} value={enquiryForm.about_enquiry} onChangeText={t => setEnquiryForm({ ...enquiryForm, about_enquiry: t })} multiline={true} numberOfLines={5} />
+          <TouchableOpacity style={styles.submitBtn} onPress={handleEnquirySubmit}>{enquirySubmitting ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff' }}>Submit Enquiry</Text>}</TouchableOpacity>
+        </ScrollView></View></View>
+      </Modal>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.lightGray },
+  headerContainer: { backgroundColor: COLORS.white, alignItems: 'center', paddingTop: 24, paddingBottom: 16 },
+  profileImage: { width: 120, height: 120, borderRadius: 60, borderWidth: 4, borderColor: COLORS.secondary, marginBottom: 12 },
+  userName: { fontSize: SIZES.h1, fontWeight: 'bold', color: COLORS.black, textAlign: 'center' },
+  verifiedBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.secondary, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 20, marginTop: 5 },
+  verifiedText: { color: '#fff', fontSize: SIZES.font, marginLeft: 8, fontWeight: '600' },
+  card: { marginTop: 10, backgroundColor: COLORS.white, borderRadius: 8, marginHorizontal: 16, marginBottom: 16, padding: 16, elevation: 2 },
+  cardTitle: { fontSize: SIZES.h2, fontWeight: '600', color: COLORS.black, marginBottom: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border, paddingBottom: 8 },
+  descriptionText: { fontSize: SIZES.font, color: COLORS.gray, lineHeight: 22 },
+  infoRowContainer: { flexDirection: 'row', flexWrap: 'wrap' },
+  infoRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
+  infoRowHalf: { width: '50%' },
+  infoText: { fontSize: SIZES.h3, color: COLORS.black, marginLeft: 8, flexShrink: 1 },
+  galleryContainer: { flexDirection: 'row', gap: 8 },
+  galleryImage: { width: (width / 2) - 32, height: (width / 2) - 32, borderRadius: 8 },
+  modalBackground: { flex: 1, backgroundColor: 'rgba(0,0,0,0.9)', justifyContent: 'center', alignItems: 'center' },
+  fullscreenImage: { width: '100%', height: '80%', resizeMode: 'contain' },
+  closeButton: { position: 'absolute', top: 40, right: 20 },
+  callButtonContainer: { paddingVertical: 10, alignItems: 'center', backgroundColor: '#fff' },
+  callButton: { width: '80%', height: 50, backgroundColor: '#eeb859', borderRadius: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', elevation: 8 },
+  callButtonText: { color: COLORS.white, fontSize: 16, fontWeight: '600' },
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center' },
+  modalBox: { backgroundColor: '#fff', margin: 20, borderRadius: 12, padding: 20, maxHeight: '90%' },
+  closeBtn: { alignSelf: 'flex-end' },
+  closeText: { fontSize: 18, fontWeight: '700' },
+  input: { borderWidth: 1, borderColor: '#ccc', borderRadius: 8, padding: 12, marginBottom: 12, backgroundColor: '#fff' },
+  textArea: { height: 120, textAlignVertical: 'top' },
+  submitBtn: { marginTop: 20, height: 50, backgroundColor: '#F59E0B', borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+});

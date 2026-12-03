@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">NearDial</string>
+    <string name="facebook_app_id">2231764344000602</string>
+    <string name="facebook_client_token">8705e6eb04d151f690ebfb45d95ec548</string>
+    <string name="appCenterCrashes_whenToSendCrashes" moduleConfig="true" translatable="false">DO_NOT_ASK_JAVASCRIPT</string>
+    <string name="appCenterAnalytics_whenToEnableAnalytics" moduleConfig="true" translatable="false">ALWAYS_SEND</string>
+      <!-- make sure app token starts with spb_... and is 46 characters long -->
+  <string name="StallionProjectId">694ff1c03a49a4460367098a</string>
+  <string name="StallionAppToken">spb_bgG_1c0IQRwCIINdasi1eloLgqLcM3ntLO3cjfvXlg</string>
+</resources>

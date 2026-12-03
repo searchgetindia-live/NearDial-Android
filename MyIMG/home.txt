@@ -1,0 +1,177 @@
+import React, { useState ,useEffect} from 'react';
+import {  Image, Text,TouchableOpacity,ScrollView,View , Alert} from 'react-native';
+import NetInfo from "@react-native-community/netinfo";
+import RNRestart from 'react-native-restart';
+import config from '../config';
+//  import { BASE_URL } from '../api_url/config';
+
+import Ionicons from 'react-native-vector-icons/SimpleLineIcons';
+
+
+export default function Home({navigation})
+ {
+
+   const [useData, setData] = useState([]);
+   const [isLoaded, setIsLoaded] = useState(true);
+
+ 
+
+   const unsubscribe = NetInfo.addEventListener(state => {
+    if (state.isConnected === false) 
+    {
+    
+      Alert.alert("NO Internet!", "Please reonnected", [
+        {
+        text: "Reload App",
+        onPress: () => RNRestart.restart(),
+       }
+    ])
+    } else if (state.isConnected === true) {
+      console.log('Connected')
+    }
+  });
+
+  useEffect(() => { 
+    fetchData();
+   },[]);
+
+   const fetchData = async () => {
+      try {
+      
+        const response = await fetch(`${config?.BASE_URL}/api/services?populate=*`, {
+          headers: {
+            "Authorization": `Bearer ${config?.SearchToken}`
+          }
+        });
+        const FreeService = await response.json();
+        console.log("json", FreeService.data);
+        setData(FreeService.data);
+          setIsLoaded(false);
+        
+      } catch (error) {
+        console.error('Error fetching data:', error);
+      }
+    };
+
+  useEffect(() => {
+    unsubscribe();
+  }, []);
+
+
+
+
+  
+
+  // const getData = async () => 
+  // {
+
+  //   const urls = [`${config?.BASE_URL}/api/services?populate=*`];
+	// 	const fetchOptions = {
+	// 		method: "GET",
+	// 		headers: {
+	// 			"Authorization": `Bearer ${config?.SearchToken}`
+	// 		}
+	// 	};
+
+	// 	const requests = urls.map(url => fetch(url, fetchOptions));
+
+	// 	Promise.all(requests)
+	// 		.then(responses => Promise.all(responses.map(response => response.json())))
+	// 		.then(data => {
+
+	// 			// Handle the array of response data
+	// 			/*--------------STORE DATA -------------*/
+	// 			const FreeService = data[0].data;
+  //       // const PrivateService = data[1].data;
+  //       // const AllServices = [...FreeService , ...PrivateService]
+  //       setData(FreeService);
+  //       setIsLoaded(false);
+
+	// 		})
+	// 		.catch(error => {
+	// 			// Handle errors
+	// 			console.error("An error occurred:", error);
+	// 		});
+
+  // };
+
+ 
+
+  // function handleReset(){
+  //  // navigation.navigate('How To Use')
+  //    navigation.navigate('Login')
+  // }
+
+  return (
+
+<>
+  
+
+    <View className="h-[100%] bg-[#fff]">
+      {/* <View className=" bg-[#1e8742] rounded-full absolute h-[100] w-[100] -top-10 -right-10"></View> */}
+      
+      
+     {/* <Text onPress={handleReset} className="color-[#000]">
+        <Text className=""> Login </Text>
+      </Text>
+     */}
+      <Text className="color-[#000] text-sm pl-2 pt-2 pb-1 ">Find What You Need for Your Area  / अपने क्षेत्र के लिए जो चाहिए वह ढूंढें</Text>
+      <ScrollView>
+        {isLoaded ? (
+          <View className="items-center  top-[30%] ">
+          
+              
+          </View>
+        ) : (
+          <View className='flex flex-row flex-wrap  p-1 items-center  w-[100%]'>
+           
+           
+            {useData.map((obj, index) => {
+              return (
+                
+                <View key={index} className="w-[50%] pb-1 ">
+                  <TouchableOpacity
+                  onPress={ () => navigation.navigate('Searches', {ServiceName: obj.attributes.Service_Name})}
+                  >
+                  <View className=" bg-[#fff] border-[#e4e1de]  border-2  p-1.5">  
+                    <View className='items-center '>
+                  
+                    <Image
+                      className='w-[100%] h-[90]'
+                      source={{ uri: `${config?.BASE_URL}${obj?.attributes?.serviceimage?.data?.attributes?.url}` }} 
+                    />
+                  
+                    </View>
+                    <View className='items-center justify-center'>
+                      <Text className='color-[#000] p-1  text-sm'>
+                        {obj.attributes.Service_Name}
+                      </Text>  
+                    </View>
+                      <View className="bg-transparent flex flex-row flex-wrap  border-[#eeb859] py-2 px-2 border  rounded items-center justify-center uppercase">
+                        <Text className="color-[#000] text-sm ">Find People  {}</Text>
+                        <Ionicons name="people" size={14} color={"#000"} />          
+                    </View>
+                  </View>
+                  </TouchableOpacity>  
+                </View>
+
+                
+              );
+            })}
+            
+          </View>
+        )}
+      </ScrollView>
+
+      {/* <View className=" bg-[#eeb859] rounded-full absolute  -bottom-10 -right-10 h-[100] w-[100]"></View> */}
+     
+    </View>
+   
+    
+    </>
+  );
+}
+
+
+
+

@@ -1,0 +1,340 @@
+import React, { useEffect, useState, useContext } from 'react';
+import {
+  View,
+  Modal,
+  Text,
+  ScrollView,
+  TextInput,
+  Alert,
+  TouchableOpacity,
+  ActivityIndicator,
+  StyleSheet,
+} from 'react-native';
+import { WebView } from 'react-native-webview';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Buffer } from 'buffer';
+import config from '../config';
+import { AppContextScreen } from './useContextScr/AppContextScreen';
+
+const OTPWebViewModal = () => {
+ const { callUser, setCallUser } = useContext(AppContextScreen);
+
+  const [visible, setVisible] = useState(false);
+  const [otpURL, setOtpURL] = useState(null);
+  const [showWebView, setShowWebView] = useState(true);
+  const [isVerifying, setIsVerifying] = useState(false);
+
+  const [verifiedPhone, setVerifiedPhone] = useState('');
+  const [formAvailable, setFormAvailable] = useState(false);
+  const [formData, setFormData] = useState({ name: '', email: '' });
+  const [submitting, setSubmitting] = useState(false);
+
+  /* ---------------- INIT OTP URL ---------------- */
+  useEffect(() => {
+    setOtpURL(
+      'https://auth.phone.email/sign-in?countrycode=+91&phone_no=7066343644&redirect_url=&auth_type=4'
+    );
+  }, []);
+
+  /* ---------------- SAVE USER (LOCAL + CONTEXT) ---------------- */
+  const saveUser = async (userData) => {
+    try {
+      await AsyncStorage.setItem('CALL_USER', JSON.stringify(userData));
+      setCallUser(userData);
+      console.log('✅ USER SAVED:', userData);
+    } catch (err) {
+      console.log('⚠️ SAVE USER ERROR:', err);
+    }
+  };
+
+  /* ---------------- JWT DECODE ---------------- */
+  const base64UrlDecode = (base64Url) => {
+    try {
+      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+      return JSON.parse(Buffer.from(base64, 'base64').toString('utf-8'));
+    } catch {
+      return null;
+    }
+  };
+
+  /* ---------------- OTP RESPONSE ---------------- */
+  const handleMessage = (event) => {
+    setIsVerifying(true);
+    try {
+      const token = event.nativeEvent.data;
+      const payload = token.split('.')[1];
+      const decoded = base64UrlDecode(payload);
+
+      if (decoded?.phone_no) {
+        const phone = String(decoded.phone_no);
+
+        console.log('📲 OTP VERIFIED:', phone);
+        setVerifiedPhone(phone);
+        setShowWebView(false);
+
+        checkMobileNumberExists(phone);
+      } else {
+        Alert.alert('OTP Error', 'Invalid OTP response');
+      }
+    } catch (err) {
+      Alert.alert('OTP Error', 'Something went wrong');
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
+  /* ---------------- CHECK MOBILE EXISTS ---------------- */
+  const checkMobileNumberExists = async (mobile) => {
+    try {
+      const response = await fetch(
+        `${config.BASE_URL}/api/user-call-infos?filters[call_user_number][$eq]=${mobile}`,
+        {
+          headers: {
+            Authorization: `Bearer ${config?.SearchToken}`,
+          },
+        }
+      );
+
+      const result = await response.json();
+
+      if (result?.data?.length > 0) {
+        console.log('✅ MOBILE EXISTS');
+
+        const user = result.data[0];
+
+        const userData = {
+          id: user.id,
+          name: user.attributes.call_user_name,
+          phone: user.attributes.call_user_number,
+          email: user.attributes.call_user_email,
+        };
+
+        await saveUser(userData);
+        setVisible(false);
+        setFormAvailable(false);
+        return true;
+      } else {
+        console.log('❌ MOBILE NOT EXISTS');
+        setFormAvailable(true);
+        return false;
+      }
+    } catch (error) {
+      console.log('⚠️ CHECK MOBILE ERROR:', error);
+      return false;
+    }
+  };
+
+  /* ---------------- SUBMIT NEW USER ---------------- */
+  const handleSubmit = async () => {
+    if (!formData.name || !formData.email) {
+      Alert.alert('Validation', 'Please fill all fields');
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      const payload = {
+        data: {
+          call_user_name: formData.name,
+          call_user_number: verifiedPhone,
+          call_user_email: formData.email,
+        },
+      };
+
+      const response = await fetch(
+        `${config.BASE_URL}/api/user-call-infos`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${config?.SearchToken}`,
+          },
+          body: JSON.stringify(payload),
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) throw new Error('POST failed');
+
+      const createdUser = {
+        id: result.data.id,
+        name: result.data.attributes.call_user_name,
+        phone: result.data.attributes.call_user_number,
+        email: result.data.attributes.call_user_email,
+      };
+
+      await saveUser(createdUser);
+
+      Alert.alert('Success', 'User created successfully');
+      setVisible(false);
+      setFormAvailable(false);
+    } catch (error) {
+      console.log('⚠️ SUBMIT ERROR:', error);
+      Alert.alert('Error', 'Failed to submit form');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  /* ---------------- WEBVIEW JS ---------------- */
+  const injectedJS = `
+    (function() {
+      document.querySelectorAll('h6, p').forEach(el => el.style.display = 'none');
+      const btn = document.getElementById('btn_ph_login');
+      if (btn) btn.textContent = 'Send';
+    })();
+    true;
+  `;
+
+  return (
+   <>
+      <TouchableOpacity style={styles.openBtn} onPress={() => setVisible(true)}>
+        <Text style={styles.openText}>Open OTP Modal</Text>
+      </TouchableOpacity>
+
+      <Modal visible={visible} transparent animationType="slide">
+        <View style={styles.overlay}>
+          <View style={styles.modalBox}>
+            <ScrollView>
+
+              <TouchableOpacity
+                style={styles.closeBtn}
+                onPress={() => setVisible(false)}
+              >
+                <Text style={styles.closeText}>✕</Text>
+              </TouchableOpacity>
+
+              {showWebView && otpURL && (
+                <WebView
+                  source={{ uri: otpURL }}
+                  onMessage={handleMessage}
+                  injectedJavaScript={injectedJS}
+                  javaScriptEnabled
+                  style={styles.webview}
+                />
+              )}
+
+              {isVerifying && <ActivityIndicator />}
+
+              {formAvailable && (
+                <View>
+                  <Text style={styles.label}>Mobile</Text>
+                  <TextInput
+                    style={[styles.input, styles.disabled]}
+                    value={verifiedPhone}
+                    editable={false}
+                  />
+
+                  <Text style={styles.label}>Name</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={formData.name}
+                    onChangeText={(t) =>
+                      setFormData({ ...formData, name: t })
+                    }
+                  />
+
+                  <Text style={styles.label}>Email</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={formData.email}
+                    onChangeText={(t) =>
+                      setFormData({ ...formData, email: t })
+                    }
+                  />
+
+                  <TouchableOpacity
+                    style={styles.submitBtn}
+                    onPress={handleSubmit}
+                    disabled={submitting}
+                  >
+                    {submitting ? (
+                      <ActivityIndicator color="#fff" />
+                    ) : (
+                      <Text style={styles.submitText}>Submit</Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              )}
+
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+};
+
+export default OTPWebViewModal;
+
+
+const styles = StyleSheet.create({
+  center: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  openBtn: {
+    backgroundColor: '#2563eb',
+    padding: 14,
+    borderRadius: 8,
+  },
+  openText: {
+    color: '#fff',
+    fontWeight: '600',
+  },
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'center',
+  },
+  modalBox: {
+    backgroundColor: '#fff',
+    margin: 20,
+    borderRadius: 12,
+    padding: 20,
+    maxHeight: '90%',
+  },
+  closeBtn: {
+    alignSelf: 'flex-end',
+  },
+  closeText: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  webview: {
+    height: 400,
+    marginVertical: 20,
+  },
+  loader: {
+    marginVertical: 10,
+  },
+  label: {
+    marginTop: 12,
+    marginBottom: 6,
+    fontWeight: '600',
+  },
+  input: {
+    height: 48,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+  },
+  inputDisabled: {
+    backgroundColor: '#eee',
+  },
+  submitBtn: {
+    marginTop: 24,
+    height: 50,
+    backgroundColor: '#F59E0B',
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  submitText: {
+    color: '#fff',
+    fontWeight: '700',
+  },
+});

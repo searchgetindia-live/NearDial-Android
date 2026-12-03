@@ -1,0 +1,272 @@
+import { View, Text, TextInput, Button, ScrollView, Image, Alert } from 'react-native'
+import React, { useState } from 'react';
+import { useRoute } from '@react-navigation/native';
+import Ionicons from 'react-native-vector-icons/SimpleLineIcons';
+import config from '../config';
+
+import logo from '../assets/SGI-logo.png';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import LottieView from "lottie-react-native";
+
+export default function Registration({ navigation }) {
+
+  // 1. hook /State variable
+  const [fullname, setFullname] = useState('');
+
+  const [email, setEmail] = useState('');
+
+  const [password, setPassword] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
+  const [isValid, setIsValid] = useState(true);
+  const [username, setUsername] = useState('');
+  const [isValidMobile, setIsValidMobile] = useState(true);
+  const [isSuccess , setIssuccess] = useState("")
+  const [isLoading, setIsLoading] = useState(false);
+  const [getSubmit , setSubmit] = useState(false)
+  const [isFullNameValid, setIsFullNameValid] = useState(true); // New state variable for full name validation
+
+  // Function to validate email format
+  const validateEmail = (email) => {
+    const regex = /^[A-Z0-9._%+-]+@gmail\.com$/i;
+    return regex.test(email);
+  };
+
+
+
+
+  // Function to handle input change
+  const handleEmailChange = (text) => {
+    setEmail(text);
+    setIsValid(validateEmail(text));
+  };
+
+
+  // Function to validate a 10-digit mobile number
+  const validateMobileNumber = (number) => {
+    const regex = /^\d{10}$/;
+    return regex.test(number);
+  };
+
+
+   // Function to handle input change
+   const handleMobileNumberChange = (text) => {
+    setUsername(text);
+    setIsValidMobile(validateMobileNumber(text));
+  };
+  const validateFullName = (fullname) => {
+    // Regex to ensure the name contains only letters and spaces and is not empty
+    const regex = /^[A-Za-z\s]+$/;
+    return regex.test(fullname) && fullname.trim() !== '';
+  }
+
+
+  const handleFullNameChange = (text) => {
+    setFullname(text);
+    setIsFullNameValid(validateFullName(text)); // Update the validity of full name
+  };
+
+  const handlePasswordChange = (text) => {
+    setPassword(text);
+    if (text.length < 6) {
+      setErrorMessage('Password must be at least 6 characters long');
+    } 
+   
+    else {
+      setErrorMessage('');
+    }
+  };
+
+
+
+  // 2. function defination
+  let submitData = () => {
+
+    if (!validateFullName(fullname)) {
+      setIsFullNameValid(false);
+      Alert.alert("STATUS", "Full Name is required and should only contain letters and spaces.");
+      return;
+    }
+
+    // console.log("List data",username,email,password);
+    setSubmit(true)
+    setIsLoading(true);
+    let data = { username, email, password, fullname };
+    // promise chain
+    fetch(`${config.BASE_URL}/api/auth/local/register?populate=*`, {
+      method: 'POST',
+      headers: { 'Content-type': 'application/json',
+                 "Authorization": `Bearer ${config.SearchToken}` 
+    },
+      body: JSON.stringify(data)
+    }).then((response) => {
+      
+      return response.json();
+      
+    }).then((response) => 
+    {
+     
+      if (response.user) {
+       
+         Alert.alert("STATUS" , "Registration successful! Kindly check your email for a confirmation link")
+        setIsLoading(false);
+        setIssuccess(response.user)
+      }
+      if (response?.error) {
+        // console.log("response-error-->" , response)
+          if(response.error.message == "Email or Username are already taken")
+          {
+                sendEmailConfirmation(data.email)
+          }
+          
+          
+          
+          if (response?.error?.details?.errors && response.error.details.errors.length > 0) {
+            // Extract error messages and join them into a single string
+            const errors = response.error.details.errors;
+            const errorMessages = errors.map(item => item.message).join('\n'); // Join messages with a newline character
+            // Display the error messages in an alert
+            Alert.alert("STATUS", errorMessages);
+            setIsLoading(false);
+             setSubmit(false);
+          } 
+          
+          
+         
+        // console.log("error-->" ,response.error)
+      }
+
+    }).catch((e) => {
+      console.log(e)
+      setIsLoading(false);
+      setSubmit(false);
+      Alert.alert("STATUS",`Error`);
+    });
+    
+  }
+
+
+
+  const sendEmailConfirmation = async (email) => {
+    const url = 'https://searchadmin.searchgetindia.com/api/auth/send-email-confirmation';
+    const requestBody = {email: email};
+
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          // Add any other necessary headers here
+        },
+        body: JSON.stringify(requestBody)
+      });
+
+      if (!response.ok) {
+        setIsLoading(false);
+        setSubmit(false);
+         throw new Error(`User Already Present`);
+         //Alert.alert('STATUS', "User Already Present");
+      }
+
+      const responseData = await response.json();
+      Alert.alert('Success', "Registration successful! Kindly check your email for a confirmation link ,कृपया अपने इनबॉक्स में भेजे गए पुष्टिकरण लिंक पर क्लिक करके अपना ईमेल सत्यापित करें ,और उसके बाद लॉगिन करे।");
+      setIsLoading(false);
+      //  setSubmit(false);
+
+    } catch (error) {
+      Alert.alert('Error', error.message);
+    }
+  };
+
+  return (
+
+    <>
+
+      <View className='flex-1  bg-white items-center justify-center '>
+      <Text className="text-black text-sm">Open your account for any service and business</Text>
+            <Text className="text-black text-sm pb-5">किसी भी सेवा और व्यवसाय के लिए अपना खाता खोलें</Text>
+        <View className='p-8 w-full max-w-sm '>
+        {!isValid && <Text className="text-red-600 text-right ">*only accept Gmail email address</Text>}
+        {!isValidMobile && <Text className="text-red-600 text-right ">*Invalid Mobile number</Text>}
+        {<Text className="text-red-600 text-right pb-1">{errorMessage}</Text>}
+       
+          <ScrollView>
+           
+            <View className='items-center justify-center'>
+              <Image source={logo} className=" h-[70] w-[120] mb-5" />
+            </View>
+            <TextInput
+              className='w-full bg-white border border-slate-200 rounded-md h-10 px-4 mb-3 text-black '
+              placeholderTextColor="#000"
+              placeholder="User Name / Business Name"
+              value={fullname}
+              onChangeText={handleFullNameChange}
+            />
+
+            <TextInput
+              className='w-full bg-white border border-slate-200 rounded-md h-10 px-4 mb-3 text-black '
+              placeholderTextColor="#000"
+              value={username}
+              keyboardType="phone-pad"
+              placeholder="Enter Mobile Number"
+              onChangeText={handleMobileNumberChange}
+             // onChangeText={setUsername}
+            />
+
+            <TextInput
+              className='w-full bg-white border border-slate-200 rounded-md h-10 px-4 mb-3 text-black'
+              placeholderTextColor="#000"
+              placeholder="Enter Gmail id"
+              value={email}
+              //onChangeText={setEmail}
+              onChangeText={handleEmailChange}
+            />
+
+            <TextInput
+              className='w-full bg-white border border-slate-200 rounded-md h-10 px-3 text-black'
+              placeholderTextColor="#000"
+              placeholder="Enter Password"
+              value={password}
+              // onChangeText={setPassword}
+              onChangeText={handlePasswordChange}
+              // secureTextEntry={true}
+            />
+
+            <View className='flex flex-row justify-between items-center my-2'></View>
+
+           { (isValid && isValidMobile )  &&  <Button title="Submit" onPress={submitData} color="#f38c45" disabled={getSubmit}/>}
+
+           {
+            isSuccess && 
+            <View>
+              <Text className="text-sm pt-2 color-[#000]">Registration confirmed! Kindly verify your email by clicking on the confirmation link sent to your inbox.</Text>
+              <Text className="text-sm pt-0 color-[#000]"> कृपया अपने इनबॉक्स में भेजे गए पुष्टिकरण लिंक पर क्लिक करके अपना ईमेल सत्यापित करें ,और उसके बाद लॉगिन करे।.</Text>
+            </View>
+           }
+
+          </ScrollView>
+
+          {isLoading ? (
+      <>
+       <View className="justify-between items-center">
+       <LottieView
+       style={{ height: 150, width: 250 }}
+       source={require("../assets/searchgetindia-animation.json")}
+       autoPlay />
+       </View>
+       
+      </>
+      
+    ) : (
+     <></>
+    )}
+         
+        </View>
+      </View>
+      {/* <View className="  bg-[#1e8742] rounded-full absolute  -bottom-10 -left-10 h-[100] w-[100]"></View> */}
+
+    </>
+  )
+}
+
+
+

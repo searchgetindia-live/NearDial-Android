@@ -1,0 +1,259 @@
+import {View,Text,Alert,ActivityIndicator,StyleSheet,TouchableOpacity, Image,Dimensions} from 'react-native';
+import React, { useState, useContext } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Ionicons from 'react-native-vector-icons/SimpleLineIcons'; 
+import { WebView } from 'react-native-webview';
+import { Buffer } from 'buffer';
+import config from '../config';
+import { AppContextScreen } from './useContextScr/AppContextScreen';
+import axios from 'axios';
+import { StatusBar } from 'react-native';
+import LottieView from 'lottie-react-native';
+
+
+
+// --- DESIGN CONSTANTS ---
+const { width } = Dimensions.get('window');
+const COLORS = {
+  primary: '#f38c45',
+  white: '#FFF',
+  gray: '#6c757d',
+  black: '#000',
+};
+const SIZES = {
+  base: 8,
+  font: 16,
+};
+// --- END DESIGN CONSTANTS ---
+
+
+const URILink = `https://auth.phone.email/sign-in?countrycode=+91&phone_no=7066343644&redirect_url=&auth_type=4`;
+
+export default function Login({ navigation }) {
+  // --- CORRECTED THIS LINE ---
+  // The name 'seUsertLive' must exactly match what's in your AppContextScreen provider.
+  const { setUserProfile, seUsertLive , setMobileStore} = useContext(AppContextScreen);
+
+  // --- STATE MANAGEMENT ---
+  const [isWebViewLoading, setIsWebViewLoading] = useState(true);
+  const [isVerifying, setIsVerifying] = useState(false);
+
+  const handleGoBack = () => {
+    setUserProfile(null);
+    navigation.navigate('SearchGetIndia');
+  };
+
+  const handleWebViewMessage = event => {
+    setIsVerifying(true); 
+    const encodedJWT = event.nativeEvent.data;
+    const payloadBase64Url = encodedJWT.split('.')[1];
+    
+    const decodedData = base64UrlDecode(payloadBase64Url);
+    if (decodedData?.phone_no) {
+      userCheck(decodedData.phone_no);
+    } else {
+      setIsVerifying(false);
+      Alert.alert("Login Error", "An invalid response was received from the server.");
+    }
+  };
+
+  const base64UrlDecode = (base64Url) => {
+    try {
+      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+      const decodedDataString = Buffer.from(base64, 'base64').toString('utf-8');
+      return JSON.parse(decodedDataString);
+    } catch (error) {
+      console.error("JWT Decode Error:", error);
+      return null;
+    }
+  };
+
+  const userCheck = async (phoneNumber) => {
+
+   
+
+    try {
+      const response = await axios.get(
+        `${config?.BASE_URL}/api/users?filters[username][$eq]=${phoneNumber}`,
+        { headers: { Authorization: `Bearer ${config?.SearchToken}` } }
+      );
+
+      const user = response.data?.[0];
+      // console.log("checkCate" , user)
+      if (user) {
+        if (user.confirmed === true) {
+          await AsyncStorage.setItem('UserID', JSON.stringify(user.id));
+          seUsertLive(true); // Using the correct function name from your context
+          // navigation.navigate('Business Dashboard');
+          //  navigation.navigate('Business Dashboard', { screen: 'Profile' });
+            navigation.navigate('Business Dashboard', { tab: 'Profile' });
+
+       
+          
+        } else {
+          Alert.alert('Login Failed', 'Your account is not active. Please contact support.');
+        }
+      } else {
+       
+          await AsyncStorage.setItem('NewMobileNo', JSON.stringify(phoneNumber));
+          setMobileStore(true)
+          navigation.navigate('Registration');
+      }
+
+
+
+    } catch (error) {
+      console.error('Error checking user:', error);
+      Alert.alert('Error', 'An error occurred while trying to log you in. Please try again.');
+    } finally {
+      setIsVerifying(false); 
+    }
+  };
+
+
+  const injectedJS = `
+    (function() {
+      // Hide all h6 tags
+      document.querySelectorAll('h6').forEach(el => {
+        el.style.display = 'none';
+      });
+
+      // Hide all p tags
+      document.querySelectorAll('p').forEach(el => {
+        el.style.display = 'none';
+      });
+    })();
+    true;
+  `;
+
+  // --- UI RENDER FUNCTIONS ---
+  const renderLoadingView = () => (
+    <View style={styles.loadingContainer}>
+     
+      <Text style={styles.loadingText}>Connecting to Secure Login...</Text>
+      <LottieView
+              source={require('../assets/searchgetindia-animation.json')}
+              autoPlay
+              loop
+              style={{ width: 200, height: 200 }}
+            />
+    </View>
+  );
+
+  const renderVerifyingView = () => (
+    <View style={styles.verifyingContainer}>
+      <ActivityIndicator size="large" color={COLORS.white} />
+      <Text style={styles.verifyingText}>Verifying Your Details...</Text>
+    </View>
+  );
+
+  return (
+    <>
+    <View style={{ flex: 1, paddingTop: StatusBar.currentHeight }}>
+
+      <View style={styles.header} >
+        <TouchableOpacity style={styles.backButton} onPress={handleGoBack}>
+          <Ionicons name="arrow-left" size={15} color="#000" />
+          <Text style={styles.backButtonText}>Back</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.webviewWrapper}>
+        
+        <WebView
+          source={{ uri: URILink }}
+          onLoadStart={() => setIsWebViewLoading(true)}
+          onLoadEnd={() => setIsWebViewLoading(false)}
+          onMessage={handleWebViewMessage}
+          style={{ opacity: isWebViewLoading ? 0 : 1 }}
+          injectedJavaScript={injectedJS}
+          javaScriptEnabled={true}
+        />
+        
+        {isWebViewLoading && renderLoadingView()}
+        {isVerifying && renderVerifyingView()}
+        
+      </View>
+      
+      </View>
+      <View style={styles.tipContainer}>
+  <Text style={styles.tipText}>
+    This form is only for business users. If you have a business, register your account here.
+  </Text>
+</View>
+      
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: {
+    backgroundColor: 'white',
+    paddingTop: 16,
+    paddingLeft: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  backButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f0f0f0',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+  },
+  backButtonText: {
+    color: '#000',
+    fontSize: 16,
+    marginLeft: 8,
+  },
+  webviewWrapper: {
+    flex: 1,
+    backgroundColor: '#ffffff',
+  },
+ 
+  loadingContainer: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: COLORS.white,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 10,
+  },
+  logo: {
+    width: width * 0.5,
+    height: 150,
+    resizeMode: 'contain',
+    marginBottom: SIZES.base * 4,
+  },
+  loadingText: {
+    fontSize: SIZES.font,
+    color: COLORS.gray,
+    marginBottom: SIZES.base * 3,
+  },
+  verifyingContainer: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 20,
+  },
+  verifyingText: {
+    color: COLORS.white,
+    fontSize: SIZES.font,
+    marginTop: SIZES.base * 2,
+    fontWeight: 'bold',
+  },
+  tipContainer: {
+  paddingHorizontal: 20,
+  paddingVertical: 12,
+  backgroundColor: '#fff', // या transparent
+  alignItems: 'center',
+  justifyContent: 'center',
+},
+tipText: {
+  color: '#444444',
+  fontSize: 14,
+  textAlign: 'center',
+},
+
+});

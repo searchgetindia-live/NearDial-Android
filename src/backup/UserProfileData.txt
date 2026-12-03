@@ -1,0 +1,290 @@
+
+import React, { useState, useEffect, useContext } from 'react';
+import { View, Text, Button, ScrollView, Image, TouchableOpacity, TextInput, Alert } from 'react-native';
+
+import config from '../config';
+import axios from 'axios';
+import { AppProvider, AppContextScreen } from './useContextScr/AppContextScreen';
+import logo from '../assets/SGI-logo.png';
+import userProfileIMG from '../assets/userProfile.png';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import ImagePicker from 'react-native-image-crop-picker';
+
+
+
+
+const UserProfileData = ({ navigation }) => 
+{
+  const { userProfile, setUserProfile } = useContext(AppContextScreen);
+  const [setUserImage, getUserImage] = useState();
+  const userId = userProfile?.user?.id;
+  const [newDescription, setNewDescription] = useState('');
+  const [deleteImg , setDeleteImg] = useState(null)
+
+  console.log("my-live-img-uploaded" , deleteImg.data[0].id)
+
+  useEffect(() => {
+
+    AsyncStorage.getItem('myTokenObject').then((storedJsonString) => 
+    {
+      const storedObject = JSON.parse(storedJsonString);
+      setUserProfile(storedObject)
+      
+    })
+
+    fetchData();
+  },[userProfile] ,[setUserImage] ,[newDescription] );
+
+
+  const fetchData = async () => 
+  {
+    try {
+      const response = await fetch(`${config.BASE_URL}/api/users/${userId}`,
+        {
+          headers: {
+            'Authorization': 'Bearer ' + config.SearchToken, // Add user's JWT token
+          },
+        }
+      );
+    
+      const result = await response.json();
+      getUserImage(result)
+
+    } catch (error) {
+      // Alert.alert("STATUS", "Problem")
+    } finally {
+
+    }
+  };
+
+
+
+
+
+  
+
+  function handlLocation() {
+    navigation.navigate('User Location')
+    // navigation.navigate('How To Use')
+  }
+
+
+
+  const selectImage = () => {
+
+
+    var timestamp = new Date().getTime();
+    var random = Math.floor(Math.random() * 100);
+
+    ImagePicker.openPicker({
+      width: 300,
+      height: 400,
+      cropping: true,
+    })
+      .then((image) => {
+        // Send the selected image to the server
+        const formData = new FormData();
+        formData.append('files', {
+          uri: image.path,
+          type: image.mime,
+          name: `profile_${timestamp}_${random}.jpg`,
+        });
+
+        // Make an Axios POST request to your Strapi backend to update the user's profile image
+        axios.post(`${config.BASE_URL}/api/upload?populate=*`,
+          formData, {
+          headers: {
+            'Authorization': 'Bearer ' + config.SearchToken, // Add user's JWT token
+            'Content-Type': 'multipart/form-data',
+          },
+        })
+          .then((response) => {
+            //console.log('Image uploaded successfully');
+            const MyImgUrl = response.data[0].url;
+            setDeleteImg(response)
+            // setRefreshLive()
+            // Update the user's profile image URL in your app's state
+            ADDandUpadteImg(MyImgUrl)
+          })
+          .catch((error) => {
+            //console.log('Image upload failed: ', error);
+            Alert.alert("internal problem")
+          });
+      })
+      .catch((error) => {
+        //console.log('Image picker error: ', error);
+        Alert.alert("STATUS", "Current Image Not Uploaded");
+      });
+
+  };
+
+
+
+  //...USER IMG UPLOAD & UPDATE LOCATION DATA HERE.........//
+
+
+  function ADDandUpadteImg(MyImgUrl) 
+  {
+
+   
+    const profileimgURL = MyImgUrl;
+    // console.log("Live User data" ,)
+    fetch(`${config.BASE_URL}/api/users/${userId}?populate=*`,
+      {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          Authorization: `Bearer ${config.SearchToken}`,
+        },
+        body: JSON.stringify({ profileimgURL })
+
+      }
+    )
+      .then((data) => { return data.json(); })
+      .then((data) => {
+        //console.log("IMGNAME-->2", data)
+        fetchData()
+        Alert.alert("STATUS", "Your Image uploded")
+      })
+      .catch((err) => {
+        console.log("err", err)
+        Alert.alert(err)
+      })
+
+
+  }
+
+
+  function LiveUserDataSubmit() {
+  
+    fetch(`${config.BASE_URL}/api/users/${userId}?populate=*`,
+      {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          Authorization: `Bearer ${config.SearchToken}`,
+        },
+        body: JSON.stringify({ Description : newDescription })
+
+      }
+    )
+      .then((data) => { return data.json(); })
+      .then((data) => { 
+        console.log("data" , data)
+        Alert.alert("STATUS", "Your Data Is Updated")
+        fetchData()
+      })
+      .catch((err) => {
+        console.log("err", err)
+        Alert.alert(err)
+      })
+
+  }
+
+// function HelpFun(){
+//    navigation.navigate('Help')
+// }
+
+
+
+
+  return (
+    <>
+      <View className='bg-[#fff] h-[100%] w-[100%]'>
+         <ScrollView>
+              {console.log("setUserImage", setUserImage)}
+    
+        <View className="justify-between items-center pt-5" >
+          <TouchableOpacity onPress={selectImage}>
+                   
+
+            {
+              setUserImage?.profileimgURL ?
+                <Image
+                  source={{ uri: `${config.BASE_URL}${setUserImage.profileimgURL}` }}
+                  style={{ width: 150, height: 150, borderRadius: 500 / 2 }}
+                />
+                :
+                <Image source={userProfileIMG}
+                  style={{ width: 150, height: 150, borderRadius: 500 / 2 }}
+                />
+            }
+
+          </TouchableOpacity>
+        </View>
+
+        <View className='pl-10 pr-10 pt-6'>
+         
+
+            <TextInput
+              className='w-full bg-white border border-slate-200 rounded-md h-10 px-4 mb-3 text-black '
+              placeholderTextColor="#000"
+              placeholder="Name"
+              value={userProfile?.user?.fullname}
+            // onChangeText={setFullname}
+            />
+
+            <TextInput
+              className='w-full bg-white border border-slate-200 rounded-md h-10 px-4 mb-3 text-black '
+              placeholderTextColor="#000"
+              placeholder="Mobile No"
+              keyboardType="numeric"
+              value={userProfile?.user?.username}
+            // onChangeText={setUsername}
+            />
+
+            <TextInput
+              className='w-full bg-white border border-slate-200 rounded-md h-10 px-4 mb-3 text-black'
+              placeholderTextColor="#000"
+              placeholder="Enter Email id"
+              value={userProfile?.user?.email}
+            // onChangeText={setEmail}
+            />
+
+
+            <TextInput
+              className=' w-full h-16 bg-white border border-slate-200 rounded-md  px-3 text-black'
+              placeholderTextColor="#000"
+              placeholder="Description"
+              multiline={true} // Enable multiline input
+              numberOfLines={4} // Set the number of lines you want to display initially
+              value={newDescription ? `${newDescription}` : setUserImage?.Description}
+              onChangeText={(text) => setNewDescription(text)}
+            />
+
+            <View className='flex flex-row justify-between items-center my-2'></View>
+
+            <Button
+              title="Update"
+              onPress={LiveUserDataSubmit}
+              color="#f38c45"
+            />
+
+            <View className="pt-5">
+              <Button
+                title="Area & Business "
+                onPress={handlLocation}
+                color="#1e8742"
+              />
+            </View>
+
+          
+
+        </View>
+        </ScrollView>
+      </View>
+
+    </>
+  );
+};
+
+
+
+export default UserProfileData;
+
+
+
+git config --global user.name "searchgetindia-live"
+git config --global user.email "mail.searchgetindia@gmail.com"

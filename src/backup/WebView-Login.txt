@@ -1,0 +1,170 @@
+import { View, Text, TextInput, Alert, ScrollView,ActivityIndicator, Button, Image,StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect, useContext } from 'react';
+// import {useRoute} from '@react-navigation/native';
+import logo from '../assets/SGI-logo.png';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import axios from 'axios';
+import { AppProvider, AppContextScreen } from './useContextScr/AppContextScreen';
+import Ionicons from 'react-native-vector-icons/SimpleLineIcons';
+import config from '../config';
+import LottieView from "lottie-react-native";
+import { WebView } from 'react-native-webview';
+import { Buffer } from 'buffer';
+const URILink = `https://auth.phone.email/sign-in?countrycode=+91&phone_no=7066343644&redirect_url=&auth_type=4&device=5688977659995`;
+
+
+export default function Login({ navigation }) {
+
+
+  const { userProfile, setUserProfile , userLive ,seUsertLive } = useContext(AppContextScreen);
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [getToken , setToken]= useState();
+  const [loading, setLoading] = useState(false); // State to manage loader
+
+
+
+
+
+  async function handlHome() {
+    setUserProfile(null)
+    navigation.navigate('SearchGetIndia')
+
+  }
+
+
+
+
+  // Declaring sign-in URL
+
+ 
+  const phoneAuthJwt = event => {
+    setToken(event.nativeEvent.data)
+    const encodedJWT = event.nativeEvent.data;
+    const payloadBase64Url = encodedJWT.split('.')[1];
+    const payloadDecoded = base64UrlDecode(payloadBase64Url);
+  };
+
+  function base64UrlDecode(base64Url) {
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const decodedDataTwo = Buffer.from(base64, 'base64').toString('utf-8');
+    const decodedData = JSON.parse(decodedDataTwo)
+    const UserNumber = decodedData?.phone_no;
+    userCheck(UserNumber)
+
+    return decodedData;
+
+    
+  }
+
+
+  const userCheck = async (item) => {
+
+    try {
+
+       const response = await fetch(`${config?.BASE_URL}/api/users?filters[username][$eq]=${item}`, {
+        headers: {"Authorization": `Bearer ${config?.SearchToken}`}});
+
+      if (!response.ok) {
+        // If the response is not ok, show an alert with the error
+        Alert.alert('Error', `Failed to fetch user data. Status: Problem`);
+        throw new Error(`HTTP error! Status:   Problem`);
+      }
+      const FreeService = await response.json();
+     // console.log("FreeService---->" ,FreeService[0])
+
+      if(FreeService[0]){
+     
+    
+        try {
+         if(FreeService[0].confirmed == true)
+         {
+          const userId = FreeService[0]?.id;
+            await AsyncStorage.setItem('UserID', JSON.stringify(userId)); 
+            seUsertLive(true)
+            navigation.navigate('User Profile')
+         }else{
+          Alert.alert('Error', `User Data Not confirmed , please inform to Admin`);
+         }
+          
+       
+        } catch (error) {
+          console.error('Failed to save the UserID to AsyncStorage', error);
+        }
+
+      }
+
+       if(FreeService[0] == undefined){
+          Alert.alert('Error', `Failed to fetch user data. Status: Problem`);
+       }
+
+    } catch (error) {
+      console.error('Error fetching data:', error);
+     
+    }
+  };
+
+
+  return (
+    <>
+
+
+
+      <View className="bg-white pt-4 pl-5" >
+        <Text onPress={handlHome} className="color-[#000]">
+          <Text className="text-sm"> BACK </Text>
+        </Text>
+      </View>
+
+
+      <View className='h-full bg-white'>
+      {loading && (
+                <View style={styles.loaderContainer}>
+                    <ActivityIndicator size="large" color="#0000ff" />
+                </View>
+            )}
+            <WebView
+                source={{ uri: URILink }}
+                onLoadStart={() => setLoading(true)}  // Show loader when starting to load
+                onLoadEnd={() => setLoading(false)}   // Hide loader when loading ends
+                onMessage={phoneAuthJwt}
+                
+            />
+      
+      {/* <WebView
+            source={{uri: URILink}}
+            onMessage={phoneAuthJwt}
+        /> */}
+
+        
+
+      </View>
+      {/* <View className="  bg-[#1e8742] rounded-full absolute  -bottom-10 -left-10 h-[100] w-[100]"></View> */}
+
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+      flex: 1,
+  },
+  loaderContainer: {
+      ...StyleSheet.absoluteFillObject, // This makes the loader cover the entire screen
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: 'rgba(255, 255, 255, 0.7)', // Semi-transparent background
+  },
+  webView: {
+      flex: 1,
+  },
+});
+
+
+
+
+
+
+
+
+

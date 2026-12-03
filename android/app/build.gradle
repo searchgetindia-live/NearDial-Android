@@ -1,0 +1,109 @@
+apply plugin: "com.android.application"
+apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "com.facebook.react"
+
+// Reanimated build from source
+project.ext.reanimated = [
+        buildFromSource: true
+]
+
+// Hermes enable
+project.ext.react = [
+    enableHermes: true
+]
+
+// Codegen enable (required for RN 0.78)
+project.ext.codegenEnabled = true
+
+react {
+    autolinkLibrariesWithApp()
+}
+
+def enableProguardInReleaseBuilds = true
+def jscFlavor = 'org.webkit:android-jsc:+'
+
+android {
+    ndkVersion rootProject.ext.ndkVersion
+    compileSdkVersion rootProject.ext.compileSdkVersion
+    buildToolsVersion rootProject.ext.buildToolsVersion
+    namespace "com.searchgetindia"
+
+    defaultConfig {
+        applicationId "com.searchgetindia"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 75
+        versionName "1.4.75"
+        multiDexEnabled true
+
+         externalNativeBuild {
+            cmake {
+                cppFlags "-D__BIONIC_NO_PAGE_SIZE_MACRO"
+                arguments "-DANDROID_ALIGNED_16KB=ON", "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384"
+            }
+        }
+        // ✔ Required ABI for Play Store 16KB support
+        ndk { 
+             abiFilters "arm64-v8a", "armeabi-v7a"
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            if (project.hasProperty('MYAPP_UPLOAD_STORE_FILE')) {
+                storeFile file(MYAPP_UPLOAD_STORE_FILE)
+                storePassword MYAPP_UPLOAD_STORE_PASSWORD
+                keyAlias MYAPP_UPLOAD_KEY_ALIAS
+                keyPassword MYAPP_UPLOAD_KEY_PASSWORD
+            }
+        }
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled enableProguardInReleaseBuilds
+            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+        }
+    }
+
+    // ✔ The ONLY required setting for 16KB compliance
+     // 🔥 FIX: Set useLegacyPackaging to false. 
+    // // This allows AGP 8.x to correctly align native libraries for 16KB support.
+    packagingOptions {
+        jniLibs {
+             useLegacyPackaging = false   // <-- REQUIRED for 16KB Play Store compliance
+             }
+        
+    }
+}
+
+
+
+dependencies {
+    implementation("com.facebook.react:react-android")
+    implementation project(':react-native-restart')
+    
+
+    if (hermesEnabled.toBoolean()) {
+        implementation("com.facebook.react:hermes-android")
+    } else {
+        implementation jscFlavor
+    }
+}
+
+apply from: "../../node_modules/react-native-vector-icons/fonts.gradle"
+

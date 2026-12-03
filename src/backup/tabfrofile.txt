@@ -1,0 +1,384 @@
+import React, { useState, useEffect, useContext } from 'react';
+import {
+  View,
+  StatusBar,
+  StyleSheet,
+  Text,
+  ScrollView,
+  Image,
+  TouchableOpacity,
+  TextInput,
+  Alert,
+  Modal,
+  ActivityIndicator,
+  Dimensions,
+} from 'react-native';
+import { AppContextScreen } from '../useContextScr/AppContextScreen';
+import config from '../../config';
+import axios from 'axios';
+import ImagePicker from "react-native-image-crop-picker";
+
+
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import userProfilePlaceholder from '..//../assets/userProfile.png';
+
+// --- DESIGN CONSTANTS ---
+const { width } = Dimensions.get('window');
+const COLORS = {
+  primary: '#f38c45',
+  secondary: '#1e8742',
+  white: '#FFF',
+  black: '#000',
+  lightGray: '#f8f9fa',
+  gray: '#6c757d',
+  border: '#dee2e6',
+  disabled: '#e9ecef',
+};
+const SIZES = {
+  base: 8,
+  font: 14,
+  h1: 24,
+  h2: 20,
+  h3: 16,
+};
+// ------------------------
+
+const ProfileTab = ({ navigation }) => {
+  const { userProfile, setUserProfile } = useContext(AppContextScreen);
+
+  const [userId, setUserId] = useState(null);
+  const [description, setDescription] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [isModalVisible, setIsModalVisible] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false);
+
+  useEffect(() => {
+    const initialize = async () => {
+      try {
+        const storedUserId = await AsyncStorage.getItem('UserID');
+        if (storedUserId) {
+          const parsedId = JSON.parse(storedUserId);
+          setUserId(parsedId);
+          fetchData(parsedId);
+        } else {
+          Alert.alert("Error", "User not found. Please log in again.");
+        }
+      } catch (error) {
+        console.error('Initialization error:', error);
+      }
+    };
+    initialize();
+  }, []);
+
+  useEffect(() => {
+    if (userProfile) {
+      if (userProfile.Description) setDescription(userProfile.Description);
+      if (userProfile.fullname) setFullName(userProfile.fullname);
+    }
+  }, [userProfile]);
+
+  const fetchData = async (id) => {
+    if (!id) return;
+    try {
+      const response = await axios.get(`${config.BASE_URL}/api/users/${id}?populate=*`, {
+        headers: { Authorization: `Bearer ${config.SearchToken}` },
+      });
+      setUserProfile(response.data);
+    } catch (error) {
+      console.error('Fetch data error:', error);
+    }
+  };
+
+  const handleImageUpload = async () => {
+    try {
+      const image = await ImagePicker.openPicker({
+     
+     width: 300,
+  height: 300,
+  cropping: true,
+  mediaType: 'photo',
+
+  // ❌ Remove these 3 (cause overlap)
+  // immersiveMode: false,
+  // statusBarHidden: false,
+  // cropperStatusBarColor: '#000000',
+
+  // ✔ Recommended
+  cropperToolbarTitle: 'Editing...',
+  cropperToolbarColor: '#FFFFFF',
+  cropperToolbarWidgetColor: '#000000',   // ✔ OK button always visible
+cropperAvoidFocusRoute: true,
+      });
+
+      const formData = new FormData();
+      formData.append('files', {
+        uri: image.path,
+        type: image.mime,
+        name: `profile_${userId}_${Date.now()}.jpg`,
+      });
+
+      const uploadResponse = await axios.post(`${config.BASE_URL}/api/upload`, formData, {
+        headers: {
+          'Authorization': `Bearer ${config.SearchToken}`,
+          'Content-Type': 'multipart/form-data',
+        },
+      });
+      const imageUrl = uploadResponse.data[0].url;
+
+      await axios.put(
+        `${config.BASE_URL}/api/users/${userId}`,
+        { profileimgURL: imageUrl },
+        { headers: { Authorization: `Bearer ${config.SearchToken}` } }
+      );
+
+      Alert.alert("Success", "Your profile image has been updated!");
+      fetchData(userId);
+    } catch (error) {
+      if (error.code === 'E_PICKER_CANCELLED') return;
+      console.error("Image upload failed:", error);
+      Alert.alert("Error", "Could not upload the image. Please try again.");
+    }
+  };
+
+  const handleUpdateProfile = async () => {
+    if (
+      description === userProfile?.Description &&
+      fullName === userProfile?.fullname
+    ) {
+      return;
+    }
+
+    setIsUpdating(true);
+    try {
+      await axios.put(
+        `${config.BASE_URL}/api/users/${userId}`,
+        {
+          Description: description,
+          fullname: fullName,
+        },
+        { headers: { Authorization: `Bearer ${config.SearchToken}` } }
+      );
+      Alert.alert("Success", "Your profile has been updated.");
+      fetchData(userId);
+    } catch (error) {
+      console.error("Profile update failed:", error);
+      Alert.alert("Error", "Could not update your profile.");
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  return (
+    <>
+      <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        
+        
+        <View style={styles.profileImageContainer}>
+          <TouchableOpacity onPress={() => setIsModalVisible(true)} activeOpacity={0.8}>
+            <Image
+              source={userProfile?.profileimgURL ? { uri: `${config.BASE_URL}${userProfile.profileimgURL}` } : userProfilePlaceholder}
+              style={styles.profileImage}
+            />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.editButton} onPress={handleImageUpload}>
+            <Ionicons name="camera" size={20} color={COLORS.white} />
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.cardHeader}>Your Details</Text>
+
+          <Text style={styles.inputLabel}>Full Name</Text>
+          <TextInput
+            style={styles.input}
+            value={fullName}
+            onChangeText={setFullName}
+            placeholder="Enter your full name"
+            placeholderTextColor={COLORS.gray}
+          />
+
+          <Text style={styles.inputLabel}>Mobile Number</Text>
+          <TextInput
+            style={styles.inputDisabled}
+            value={userProfile?.username}
+            editable={false}
+          />
+
+          <Text style={styles.inputLabel}>Email Address</Text>
+          <TextInput
+            style={styles.inputDisabled}
+            value={userProfile?.email}
+            editable={false}
+          />
+
+          <Text style={styles.inputLabel}>About Me / Description</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="Tell us a little about yourself or your business..."
+            placeholderTextColor={COLORS.gray}
+            multiline
+            numberOfLines={4}
+            value={description}
+            onChangeText={setDescription}
+          />
+
+          <TouchableOpacity
+            style={[styles.updateButton, isUpdating && styles.buttonDisabled]}
+            onPress={handleUpdateProfile}
+            disabled={isUpdating}
+          >
+            {isUpdating ? (
+              <ActivityIndicator color={COLORS.white} />
+            ) : (
+              <Text style={styles.updateButtonText}>Update Profile</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+
+      <Modal
+        visible={isModalVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setIsModalVisible(false)}
+      >
+        <View style={styles.modalBackground}>
+          <Image
+            source={userProfile?.profileimgURL ? { uri: `${config.BASE_URL}${userProfile.profileimgURL}` } : userProfilePlaceholder}
+            style={styles.fullscreenImage}
+          />
+          <TouchableOpacity style={styles.closeButton} onPress={() => setIsModalVisible(false)}>
+            <Ionicons name="close" size={30} color={COLORS.white} />
+          </TouchableOpacity>
+        </View>
+      </Modal>
+    </>
+  );
+};
+
+export default ProfileTab;
+
+// --- STYLES ---
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.lightGray,
+  },
+  scrollContent: {
+    paddingBottom: 40,
+  },
+  profileImageContainer: {
+    alignItems: 'center',
+    marginVertical: 30,
+    position: 'relative',
+  },
+  profileImage: {
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    borderWidth: 4,
+    borderColor: COLORS.white,
+  },
+  editButton: {
+    position: 'absolute',
+    bottom: 5,
+    right: width / 2 - 65,
+    backgroundColor: COLORS.secondary,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: COLORS.white,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+  },
+  card: {
+    backgroundColor: COLORS.white,
+    borderRadius: SIZES.base,
+    padding: SIZES.base * 2,
+    marginHorizontal: SIZES.base * 2,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+  },
+  cardHeader: {
+    fontSize: SIZES.h2,
+    fontWeight: '600',
+    color: COLORS.black,
+    marginBottom: SIZES.base * 2,
+  },
+  inputLabel: {
+    fontSize: SIZES.font,
+    color: COLORS.gray,
+    marginBottom: SIZES.base,
+    fontWeight: '500',
+  },
+  input: {
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: SIZES.base,
+    paddingHorizontal: SIZES.base * 1.5,
+    paddingVertical: SIZES.base * 1.2,
+    fontSize: SIZES.h3,
+    color: COLORS.black,
+    marginBottom: SIZES.base * 2,
+    minHeight: 50,
+    textAlignVertical: 'top',
+  },
+  inputDisabled: {
+    backgroundColor: COLORS.disabled,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: SIZES.base,
+    paddingHorizontal: SIZES.base * 1.5,
+    fontSize: SIZES.h3,
+    color: COLORS.gray,
+    marginBottom: SIZES.base * 2,
+    minHeight: 50,
+    justifyContent: 'center',
+    paddingVertical: SIZES.base * 1.2,
+  },
+  updateButton: {
+    backgroundColor: COLORS.primary,
+    padding: SIZES.base * 1.5,
+    borderRadius: SIZES.base,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: SIZES.base,
+    height: 50,
+  },
+  buttonDisabled: {
+    backgroundColor: COLORS.gray,
+  },
+  updateButtonText: {
+    color: COLORS.white,
+    fontSize: SIZES.h3,
+    fontWeight: 'bold',
+  },
+  modalBackground: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.9)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  fullscreenImage: {
+    width: '100%',
+    height: '80%',
+    resizeMode: 'contain',
+  },
+  closeButton: {
+    position: 'absolute',
+    top: 40,
+    right: 20,
+    padding: SIZES.base,
+  },
+});

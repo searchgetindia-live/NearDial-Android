@@ -1,0 +1,536 @@
+import React, { useState, useEffect, useContext } from 'react';
+import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Image, Alert, ActivityIndicator, Modal, Dimensions, } from 'react-native';
+import { AppContextScreen } from '../useContextScr/AppContextScreen';
+import { Dropdown } from 'react-native-element-dropdown';
+import config from '../../config';
+import axios from 'axios';
+import ImagePicker from 'react-native-image-crop-picker';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import LottieView from 'lottie-react-native';
+
+// --- DESIGN CONSTANTS ---
+const { width } = Dimensions.get('window');
+const COLORS = {
+  primary: '#f38c45',
+  secondary: '#1e8742',
+  white: '#FFF',
+  black: '#000',
+  lightGray: '#f8f9fa',
+  gray: '#6c757d',
+  border: '#dee2e6',
+};
+const SIZES = {
+  base: 8,
+  font: 14,
+  h1: 22,
+  h2: 18,
+  h3: 16,
+};
+// --- END DESIGN CONSTANTS ---
+
+export default function SearchesFinal({ navigation }) {
+  // --- STATE MANAGEMENT ---
+  const { userProfile } = useContext(AppContextScreen);
+  const [userId, setUserId] = useState(null);
+  const [liveUserData, setLiveUserData] = useState(null);
+  const [isLocationVisible, setIsLocationVisible] = useState(true); // default: show
+
+
+  // State for dropdown data sources
+  const [states, setStates] = useState([]);
+  const [districts, setDistricts] = useState([]);
+  const [subDistricts, setSubDistricts] = useState([]);
+  const [areas, setAreas] = useState([]);
+  const [services, setServices] = useState([]);
+const [isImgIcon, setIsImgIcon] = useState(false);
+  // This state holds all possible locations from your big API call
+  const [allLocationsFromApi, setAllLocationsFromApi] = useState([]);
+
+  // A single state object for the form
+  const [formValues, setFormValues] = useState({
+    state: null,
+    district: null,
+    subDistrict: null,
+    area: null,
+    service: null,
+  });
+
+  // Loading states for a better User Experience
+  const [isDataLoading, setIsDataLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLocationLoading, setIsLocationLoading] = useState(false);
+
+  // Image Modal State
+  const [modalVisible, setModalVisible] = useState(false);
+  const [selectedImage, setSelectedImage] = useState(null);
+
+  // --- DATA FETCHING & LOGIC ---
+  useEffect(() => {
+    const initialize = async () => {
+      setIsDataLoading(true);
+      try {
+        const storedUserId = await AsyncStorage.getItem('UserID');
+        if (storedUserId) {
+          const parsedId = JSON.parse(storedUserId);
+          setUserId(parsedId);
+          // Fetch initial data concurrently for speed
+          await Promise.all([
+            fetchLiveUserData(parsedId),
+            fetchStates(),
+            fetchServices(),
+          ]);
+        }
+      } catch (error) {
+        console.error('Initialization error:', error);
+        Alert.alert('Error', 'Could not load your profile.');
+      } finally {
+        setIsDataLoading(false);
+      }
+    };
+    initialize();
+  }, []);
+
+  const fetchLiveUserData = async (id) => {
+    if (!id) return;
+    try {
+      const response = await axios.get(`${config.BASE_URL}/api/users/${id}?populate=*`, {
+        headers: { Authorization: `Bearer ${config.SearchToken}` },
+      });
+      setLiveUserData(response.data);
+    } catch (error) {
+      console.error('Error fetching user data:', error);
+    }
+  };
+
+  const fetchStates = async () => {
+    try {
+      const res = await axios.get(`${config.BASE_URL}/api/all-state-lists`, { headers: { Authorization: `Bearer ${config.SearchToken}` } });
+      const uniqueStates = [...new Map(res.data.data.map(item => [item.attributes.STATE_NAME, item.attributes])).values()];
+      setStates(uniqueStates);
+    } catch (error) {
+      console.error('Error fetching states:', error);
+    }
+  };
+
+  const fetchDistricts = async (stateName) => {
+    try {
+      const res = await axios.get(`${config.BASE_URL}/api/all-state-districts?filters[STATE_NAME][$eq]=${stateName}`, { headers: { Authorization: `Bearer ${config.SearchToken}` } });
+      const uniqueDistricts = [...new Map(res.data.data.map(item => [item.attributes.DISTRICT_NAME, item.attributes])).values()];
+      setDistricts(uniqueDistricts);
+    } catch (error) {
+      console.error('Error fetching districts:', error);
+    }
+  };
+
+  const fetchServices = async () => {
+    try {
+      const response = await axios.get(`${config.BASE_URL}/api/services`, { headers: { Authorization: `Bearer ${config.SearchToken}` } });
+      setServices(response.data.data.map(item => item.attributes));
+    } catch (error) {
+      console.error('Error fetching services:', error);
+    }
+  };
+
+  // --- THIS IS YOUR EXACT API LOGIC, RESTORED AND IMPROVED ---
+  const fetchSubDistrictsAndAreas = async (stateName, districtName) => {
+    setIsLocationLoading(true);
+    const urls = [
+      `${config.LOCATION_URL}/api/maharashtras?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/gujarat-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/delhi-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/andaman-and-nicobar-islands?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/andhrapradesh-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/arunachalpradesh-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/assam-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/chhattisgarh-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/dadra-and-nagar-havelis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/daman-and-diu-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/haryana-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/himachalpradesh-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/jharkhand-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/karnataka-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/kerala-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/lakshadweep-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/manipur-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/meghalaya-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/mizoram-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/odisha-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/puducherry-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/punjab-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/rajasthan-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/tamil-nadu-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/tripura-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/uttarakhand-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/west-bengal-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+      `${config.LOCATION_URL}/api/madhya-pradesh-apis?filters[STATE_NAME][$eq]=${stateName}&filters[DISTRICT_NAME][$eq]=${districtName}`,
+
+    ];
+
+    const fetchOptions = { headers: { "Authorization": `Bearer ${config.Universal}` } };
+    const requests = urls.map(url => axios.get(url, fetchOptions).catch(() => null));
+
+    try {
+      const responses = await Promise.all(requests);
+      const allData = responses
+        .filter(res => res && res.data && res.data.data)
+        .flatMap(res => res.data.data);
+
+      const allApiList = allData.map(item => ({ id: item.id, ...item.attributes }));
+      setAllLocationsFromApi(allApiList);
+
+      const uniqueSubDistricts = [...new Map(allApiList.map(item => [item.SUB_DISTRICT_NAME, item])).values()];
+      uniqueSubDistricts.sort((a, b) => a.SUB_DISTRICT_NAME.localeCompare(b.SUB_DISTRICT_NAME));
+      setSubDistricts(uniqueSubDistricts);
+
+    } catch (error) {
+      console.error("An error occurred during location fetch:", error);
+      Alert.alert("Error", "Could not fetch location data.");
+    } finally {
+      setIsLocationLoading(false);
+    }
+  };
+
+  // --- HANDLERS ---
+  const handleValueChange = (field, value) => {
+    setFormValues(prev => ({ ...prev, [field]: value }));
+
+    if (field === 'state') {
+      setDistricts([]); setSubDistricts([]); setAreas([]); setAllLocationsFromApi([]);
+      setFormValues(prev => ({ ...prev, district: null, subDistrict: null, area: null }));
+      fetchDistricts(value);
+    }
+    if (field === 'district') {
+      setSubDistricts([]); setAreas([]); setAllLocationsFromApi([]);
+      setFormValues(prev => ({ ...prev, subDistrict: null, area: null }));
+      fetchSubDistrictsAndAreas(formValues.state, value);
+    }
+    if (field === 'subDistrict') {
+      const filteredAreas = allLocationsFromApi.filter(loc => loc.SUB_DISTRICT_NAME === value && loc.Area_Name);
+      const uniqueAreas = [...new Map(filteredAreas.map(item => [item.Area_Name, item])).values()];
+      uniqueAreas.sort((a, b) => a.Area_Name.localeCompare(b.Area_Name));
+      setAreas(uniqueAreas);
+    }
+  };
+
+  const handleFormSubmit = async () => {
+    const { state, district, subDistrict, area, service } = formValues;
+    if (!state || !district || !subDistrict || !service) {
+      Alert.alert('Incomplete Form', 'Please select a state, district, city, and business.');
+      return;
+    }
+    setIsSubmitting(true);
+
+    const isUpdating = !!liveUserData?.area_business;
+    const url = isUpdating
+      ? `${config.BASE_URL}/api/area-businesses/${liveUserData.area_business.id}`
+      : `${config.BASE_URL}/api/area-businesses?populate=*`;
+
+    const method = isUpdating ? 'PUT' : 'POST';
+
+    const payload = {
+      data: {
+        STATE_NAME: state,
+        DISTRICT_NAME: district,
+        SUB_DISTRICT_NAME: subDistrict,
+        Area_Name: area,
+        clientServiceName: service,
+        user: userId,
+      },
+    };
+
+    try {
+      await axios({ url, method, data: payload, headers: { Authorization: `Bearer ${config.SearchToken}` } });
+      Alert.alert('Success!', `Your location has been ${isUpdating ? 'updated' : 'added'}.`);
+      fetchLiveUserData(userId);
+    } catch (error) {
+      console.error('Submission error:', error.response?.data || error.message);
+      Alert.alert('Error', 'Something went wrong. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleImageUpload = async (imageSlot) => {
+    try {
+      const image = await ImagePicker.openPicker({
+        width: 400,
+        height: 400,
+        cropping: false,
+        mediaType: 'photo',
+        immersiveMode: true,
+        statusBarHidden: true,
+        cropperAvoidFocusRoute: true,
+        avoidEmptySpaceAroundImage: true,
+        cropperToolbarWidgetColor: '#f38c45',
+        // ⭐ Add this for FIX
+        cropperToolbarTitle: 'Editing...',
+        compressImageQuality: 0.3, // 0 to 1
+        compressImageMaxWidth: 600,
+        compressImageMaxHeight: 600
+        
+      });
+
+      const formData = new FormData();
+      setIsImgIcon(true);
+      formData.append('files', { uri: image.path, type: image.mime, name: `business_${userId}_${Date.now()}.jpg` });
+
+      const uploadResponse = await axios.post(`${config.BASE_URL}/api/upload`, formData, {
+        headers: { 'Authorization': `Bearer ${config.SearchToken}`, 'Content-Type': 'multipart/form-data' },
+      });
+
+      const imageUrl = uploadResponse.data[0].url;
+      const areaBusinessId = liveUserData?.area_business?.id;
+      if (!areaBusinessId) return;
+
+      const updatePayload = { data: { [imageSlot]: imageUrl } };
+      await axios.put(`${config.BASE_URL}/api/area-businesses/${areaBusinessId}`, updatePayload, {
+        headers: { Authorization: `Bearer ${config.SearchToken}` },
+      });
+     setIsImgIcon(false);
+      Alert.alert('Success', 'Image uploaded successfully!');
+      fetchLiveUserData(userId);
+    } catch (error) {
+      if (error.code === 'E_PICKER_CANCELLED') return;
+      console.error('Image upload failed:', error);
+       setIsImgIcon(false);
+      Alert.alert('Upload Failed', 'There was a problem uploading your image.');
+    }
+  };
+
+  const openImageModal = (imageUri) => {
+    setSelectedImage(imageUri);
+    setModalVisible(true);
+  };
+
+  // --- RENDER FUNCTIONS (UI SUB-COMPONENTS) ---
+  const renderLocationForm = () => (
+    <>
+    <View style={styles.flex4}>
+      <Text style={styles.cardHeader}>
+        {liveUserData?.area_business ? 'Update Your Location' : 'Step 1: Add Your Location'}
+      </Text>
+      <TouchableOpacity
+        onPress={() => setIsLocationVisible(prev => !prev)}
+        style={styles.toggleButton}
+      >
+        <Text style={styles.toggleButtonText}>
+          {isLocationVisible ? 'Hide ▲' : 'Show ▼'}
+        </Text>
+      </TouchableOpacity>
+      </View>
+      {isLocationVisible && (
+        <View style={styles.card}>
+          {/* ... आपका पूरा location form code ... */}
+            <Dropdown style={styles.dropdown} data={states} labelField="STATE_NAME" valueField="STATE_NAME" placeholder="Select State" value={formValues.state} onChange={item => handleValueChange('state', item.STATE_NAME)} search searchPlaceholder="Search..." {...dropdownStyles} />
+            <Dropdown style={styles.dropdown} data={districts} labelField="DISTRICT_NAME" valueField="DISTRICT_NAME" placeholder="Select District" value={formValues.district} onChange={item => handleValueChange('district', item.DISTRICT_NAME)} disable={!formValues.state} search searchPlaceholder="Search..." {...dropdownStyles} />
+            <View>
+              <Dropdown style={styles.dropdown} data={subDistricts} labelField="SUB_DISTRICT_NAME" valueField="SUB_DISTRICT_NAME" placeholder="Select City / Sub District" value={formValues.subDistrict} onChange={item => handleValueChange('subDistrict', item.SUB_DISTRICT_NAME)} disable={!formValues.district || isLocationLoading} search searchPlaceholder="Search..." {...dropdownStyles} />
+              {isLocationLoading && <ActivityIndicator style={styles.inlineLoader} color={COLORS.primary} />}
+            </View>
+            <Dropdown style={styles.dropdown} data={areas} labelField="Area_Name" valueField="Area_Name" placeholder="Select Village / Area (Optional)" value={formValues.area} onChange={item => handleValueChange('area', item.Area_Name)} disable={!formValues.subDistrict} search searchPlaceholder="Search..." {...dropdownStyles} />
+            <Dropdown style={styles.dropdown} data={services} labelField="Service_Name" valueField="Service_Name" placeholder="Select Your Business" value={formValues.service} onChange={item => handleValueChange('service', item.Service_Name)} disable={!formValues.state} search searchPlaceholder="Search..." {...dropdownStyles} />
+
+            <TouchableOpacity style={[styles.submitButton, (isSubmitting || !formValues.subDistrict) && styles.submitButtonDisabled]} onPress={handleFormSubmit} disabled={isSubmitting || !formValues.subDistrict}>
+              {isSubmitting ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.submitButtonText}>{liveUserData?.area_business ? 'Update Location' : 'Submit Location'}</Text>}
+            </TouchableOpacity>
+          
+        </View>
+      )}
+
+    </>
+
+  );
+
+  const renderCurrentInfo = () => {
+    const business = liveUserData?.area_business;
+    if (!business) return null;
+
+    return (
+      <View style={styles.card}>
+        <Text style={styles.cardHeader}>Your Current Business Info</Text>
+        <InfoRow icon="briefcase-outline" label="Business" value={business.clientServiceName} />
+        <InfoRow icon="map-outline" label="State" value={business.STATE_NAME} />
+        <InfoRow icon="map-outline" label="District" value={business.DISTRICT_NAME} />
+        <InfoRow icon="business-outline" label="City" value={business.SUB_DISTRICT_NAME} />
+        {business.Area_Name && <InfoRow icon="location-outline" label="Area" value={business.Area_Name} />}
+      </View>
+    );
+  };
+
+  const InfoRow = ({ icon, label, value }) => (
+    <View style={styles.infoRow}>
+      <Ionicons name={icon} size={16} color={COLORS.secondary} style={{ marginRight: SIZES.base }} />
+      <Text style={styles.infoLabel}>{label}: </Text>
+      <Text style={styles.infoValue}>{value || 'N/A'}</Text>
+    </View>
+  );
+
+  const renderImageUploaders = () => {
+    if (!liveUserData?.area_business) return null; // This ensures step-by-step flow
+
+    const business = liveUserData.area_business;
+
+    return (
+      <View style={styles.card}>
+        <Text style={styles.cardHeader}>Step 2: Upload Business Images</Text>
+        <View style={styles.imageUploaderContainer}>
+          <ImageUploader imageUri={business.BusinessImgoneURL} onPress={() => handleImageUpload('BusinessImgoneURL')} onView={() => openImageModal(`${config.BASE_URL}${business.BusinessImgoneURL}`)} />
+          <ImageUploader imageUri={business.BusinessImgtwoURL} onPress={() => handleImageUpload('BusinessImgtwoURL')} onView={() => openImageModal(`${config.BASE_URL}${business.BusinessImgtwoURL}`)} />
+        </View>
+      </View>
+    );
+  };
+
+  const ImageUploader = ({ imageUri, onPress, onView }) => (
+  <TouchableOpacity
+    style={styles.imageBox}
+    onPress={imageUri ? onView : onPress}
+    activeOpacity={0.7}
+  >
+    {imageUri ? (
+      <Image
+        source={{ uri: `${config.BASE_URL}${imageUri}` }}
+        style={styles.imagePreview}
+      />
+    ) : (
+      <View style={styles.imagePlaceholder}>
+        <Ionicons name="camera-outline" size={40} color={COLORS.gray} />
+        <Text style={styles.imagePlaceholderText}>Add Photo</Text>
+      </View>
+    )}
+
+    {!isImgIcon && (
+      <View style={styles.editIcon}>
+        <Ionicons
+          name={imageUri ? "pencil" : "add"}
+          size={18}
+          color={COLORS.white}
+        />
+      </View>
+    )}
+  </TouchableOpacity>
+);
+
+
+  // --- MAIN RENDERED JSX ---
+  if (isDataLoading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color={COLORS.primary} />
+        <Text style={styles.loadingText}>Loading Your Profile...</Text>
+      </View>
+    );
+  }
+
+  return (
+    <>
+      <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <Text style={styles.headerTitle}>Business Profile</Text>
+        <Text style={styles.headerSubtitle}>Hello, {liveUserData?.fullname || 'User'}!</Text>
+
+
+        {renderLocationForm()}
+        {renderCurrentInfo()}
+        {renderImageUploaders()}
+
+      </ScrollView>
+
+      <Modal visible={modalVisible} transparent={true} animationType="fade" onRequestClose={() => setModalVisible(false)}>
+        <View style={styles.modalBackground}>
+          <Image source={{ uri: selectedImage }} style={styles.fullscreenImage} />
+          <TouchableOpacity style={styles.closeButton} onPress={() => setModalVisible(false)}>
+            <Ionicons name="close-outline" size={30} color={COLORS.white} />
+          </TouchableOpacity>
+        </View>
+      </Modal>
+    </>
+  );
+}
+
+// --- STYLESHEET ---
+const dropdownStyles = {
+  placeholderStyle: { fontSize: SIZES.font, color: COLORS.gray },
+  selectedTextStyle: { fontSize: SIZES.font, color: COLORS.black },
+  inputSearchStyle: { height: 40, fontSize: SIZES.font },
+  itemTextStyle: { color: COLORS.black, fontSize: SIZES.font },
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.lightGray },
+  scrollContent: { padding: SIZES.base * 2, paddingBottom: 50 },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.lightGray },
+  loadingText: { marginTop: SIZES.base * 2, fontSize: SIZES.h3, color: COLORS.gray },
+  headerTitle: { fontSize: SIZES.h1, fontWeight: 'bold', color: COLORS.black, marginBottom: SIZES.base / 2 },
+  headerSubtitle: { fontSize: SIZES.h3, color: COLORS.gray, marginBottom: SIZES.base * 3 },
+  card: {
+    backgroundColor: COLORS.white,
+    borderRadius: SIZES.base,
+    padding: SIZES.base * 2,
+    marginBottom: SIZES.base * 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  cardHeader: { fontSize: SIZES.h2, fontWeight: '600', color: COLORS.black, marginBottom: SIZES.base * 2 },
+  dropdown: { height: 50, borderColor: COLORS.border, borderWidth: 1, borderRadius: SIZES.base, paddingHorizontal: SIZES.base, marginBottom: SIZES.base * 1.5, backgroundColor: COLORS.white },
+  inlineLoader: { position: 'absolute', right: 40, top: 12 },
+  submitButton: { backgroundColor: COLORS.primary, padding: SIZES.base * 1.5, borderRadius: SIZES.base, alignItems: 'center', justifyContent: 'center', marginTop: SIZES.base },
+  submitButtonDisabled: { backgroundColor: COLORS.gray },
+  submitButtonText: { color: COLORS.white, fontSize: SIZES.h3, fontWeight: 'bold' },
+  infoRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: SIZES.base, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
+  infoLabel: { fontSize: SIZES.font, color: COLORS.gray, fontWeight: '600' },
+  infoValue: { fontSize: SIZES.font, color: COLORS.black, flex: 1, textTransform: 'capitalize' },
+  imageUploaderContainer: { flexDirection: 'row', justifyContent: 'space-around' },
+  imageBox: {
+    width: width * 0.4,
+    height: width * 0.4,
+    borderRadius: SIZES.base,
+    backgroundColor: COLORS.lightGray,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: COLORS.border,
+    borderStyle: 'dashed',
+    position: 'relative',
+  },
+  imagePreview: { width: '100%', height: '100%', borderRadius: SIZES.base, },
+  imagePlaceholder: { alignItems: 'center' },
+  imagePlaceholderText: { color: COLORS.gray, marginTop: SIZES.base },
+  editIcon: {
+    position: 'absolute',
+    bottom: -10,
+    right: -10,
+    backgroundColor: COLORS.secondary,
+    borderRadius: 20,
+    padding: 8,
+    borderWidth: 2,
+    borderColor: COLORS.white,
+    elevation: 5,
+  },
+  modalBackground: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.9)', justifyContent: 'center', alignItems: 'center' },
+  fullscreenImage: { width: '100%', height: '80%', resizeMode: 'contain' },
+  closeButton: { position: 'absolute', top: 40, right: 20 },
+  toggleButton: {
+    backgroundColor: COLORS.primary,
+    paddingVertical: 10,
+    paddingHorizontal: 15,
+    borderRadius: 8,
+    alignSelf: 'center',
+    marginBottom: 10,
+  },
+  toggleButtonText: {
+    color: COLORS.white,
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  flex4:{
+     flexDirection: 'row',          // horizontal layout
+  justifyContent: 'space-between', // left-right space
+  alignItems: 'center',          // vertically center
+  paddingHorizontal: 10,         // optional horizontal padding
+  marginVertical: 5, 
+  }
+});

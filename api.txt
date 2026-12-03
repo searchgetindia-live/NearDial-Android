@@ -1,0 +1,40 @@
+/api/ad-collections
+
+{
+  "data": [
+    {
+      "id": 2,
+      "documentId": "ke3bptq3uij9kz39a1tmzxdh",
+      "BusinessName": "Plumber ",
+      "WhatsAppNumber": "986586566",
+      "PostBanner": "url",
+      "FooterBanner": "url",
+      "AdsStatus": "active",
+      "IsPaused": null,
+      "ExpiryDate": null,
+      "ImpressionsCount": null,
+      "ClicksCount": null,
+      "AdsOwner": null,
+      "State": null,
+      "District": null,
+      "SubDistrict": null,
+      "Area": null,
+      "createdAt": "2026-11-29T08:42:10.031Z",
+      "updatedAt": "2026-11-29T08:42:10.031Z",
+      "publishedAt": "2026-11-29T08:42:10.080Z",
+      "WebsiteUrl": "url",
+      "StartDate": "2026-11-10"
+    }
+  ],
+  "meta": {
+    "pagination": {
+      "page": 1,
+      "pageSize": 25,
+      "pageCount": 1,
+      "total": 1
+    }
+  }
+}
+
+
+tokan
